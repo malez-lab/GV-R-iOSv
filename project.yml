@@ -1,0 +1,76 @@
+name: GoggleViewR
+options:
+  bundleIdPrefix: mod.goggleviewr
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    from: "154.0.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+targets:
+  GoggleViewR:
+    type: application
+    platform: iOS
+    sources:
+      - path: GoggleViewR
+        excludes: ["Web/**"]
+      - path: GoggleViewR/Web
+        type: folder
+    dependencies:
+      - package: WebRTC
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: mod.goggleviewr.ios
+        MARKETING_VERSION: "0.1.16"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: GoggleViewR/Info.plist
+      properties:
+        CFBundleDisplayName: GoggleViewR
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIFileSharingEnabled: true
+        # --- This is the iOS equivalent of the APK's USB_ACCESSORY_ATTACHED
+        # --- intent filter + accessory_filter.xml (manufacturer "DJI",
+        # --- protocol com.dji.logiclink). Same strings FreeFCC declares.
+        UISupportedExternalAccessoryProtocols:
+          - com.dji.video
+          - com.dji.protocol
+          - com.dji.common
+          - com.dji.logiclink
+        # --- Android ACCESS_FINE/COARSE_LOCATION -> CoreLocation (phone position on the map)
+        NSLocationWhenInUseUsageDescription: GoggleViewR shows your position on the flight map.
+        # --- Android INTERNET / ACCESS_WIFI_STATE (RTMP server scan on the LAN) -> Local Network prompt
+        NSLocalNetworkUsageDescription: GoggleViewR scans your local network for an RTMP server and streams the goggles video to it.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # --- Same permissions DJI Fly declares for goggles connectivity (Fly 1.16.0 Info.plist):
+        # --- Bluetooth is how Fly talks to DJI devices next to the MFi link; `audio` keeps the app alive in the background.
+        NSBluetoothAlwaysUsageDescription: GoggleViewR uses Bluetooth to communicate with DJI devices.
+        NSBluetoothPeripheralUsageDescription: GoggleViewR uses Bluetooth to communicate with DJI devices.
+        UIRequiredDeviceCapabilities:
+          - arm64
+        UIBackgroundModes:
+          - audio
+          - bluetooth-central
+          - external-accessory
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight

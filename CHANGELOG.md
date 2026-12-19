@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.1.16
+- USB diagnostics for the garbled / green picture: `RawCapture` saves the first 8 MB of the logiclink pipe
+  (`GoggleViewR-raw-*.bin`) and the first 6 MB of what the decoder receives (`GoggleViewR-video-*.h264`) into
+  Documents (Files app). Play the .h264 in VLC / ffplay on a PC: garbled there too = the byte stream is damaged,
+  clean there = the phone's decode path is at fault.
+- Log: bytes around the first 12 wrapper frames (`boundary#N`), strange NAL count and picture sizes (avg / max / last IDR).
+- Accessory streams are scheduled in the `common` run-loop modes so touching or scrolling the UI no longer pauses USB reads.
+
+## 0.1.15
+- Map: the "Map Overlay" switch now behaves like the APK (`GvMap`): the map is hidden while the switch is Off (it was
+  always visible as a floating box), when On it is a box over the right 35 % of the video stage (portrait: only while a
+  video feed exists), OPEN = fullscreen. The switch state is remembered (`map_split`).
+- Background: new `KeepAlive` (silent, mix-with-others audio loop) so the `audio` background mode really keeps the goggles
+  link and the RTMP / WebRTC streaming alive with the screen locked, as DJI Fly does.
+- Permissions aligned with DJI Fly 1.16.0: accessory protocols in Fly's order (`video`, `protocol`, `common`, `logiclink`;
+  `com.dji.fly` removed), background modes `audio` + `bluetooth-central` + `external-accessory`, Bluetooth usage strings,
+  `arm64` device capability.
+
+## 0.1.14
+- USB: new `StreamDemux` - removes the `55 CC 49 57` logiclink wrapper frames and CRC-valid DUML frames from the video bytes
+  (they were being fed into the H.264 parser). DUML now reaches `DumlProbe` as complete frames.
+- H.264: slices of one picture are submitted to VideoToolbox as ONE sample (access-unit assembly) instead of one sample per slice.
+- Decoder resets when the accessory drops; display-layer failure recovery no longer races the decode queue.
+- Log: demux statistics, wrapper `kind` samples, decoder statistics every 5 s, end-of-stream details.
+- CI: runs `tools/test_demux.py` before building.
+
+## 0.1.13
+- USB: `LiveviewTrigger` (hello packets + camera requests), all MFi protocols opened, video-channel detection, reconnect watchdog.
+
+## 0.1.12
+- Wi-Fi goggles receiver (`WifiRx`), WebRTC mode, RTMP scanner, map, QR/donate/update check.
