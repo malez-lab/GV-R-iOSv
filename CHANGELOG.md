@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.18
+- USB: FOUND THE CAUSE of the garbled / green picture. The goggles carry the H.264 video in wrapper frames with magic
+  `55 CC 4A 57` (header `55 CC 4A 57 | len16 | 00 00`, up to 4096 payload bytes), next to the DUML frames
+  (`55 CC 49 57`). The demux only knew `49`, so every video chunk's 8-byte header (full of zero bytes) was fed into the
+  H.264 stream every ~4 KB: the picture broke after the first ~8 %, and the zeros produced false NAL start codes.
+  `StreamDemux` now unwraps `4A` frames as video. `tools/test_demux.py` has a test for exactly this layout.
+
 ## 0.1.17
 - Log: wrapper boundaries INSIDE the video (`boundary#12/vN`, bytes just before / after the wrapper) and the bytes around
   every false NAL start code (`h264: strange NAL ...`). The 0.1.16 log showed ~1 false start code per 250 wrapper frames,

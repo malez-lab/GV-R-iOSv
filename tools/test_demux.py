@@ -31,8 +31,8 @@ def duml(sender, receiver, seq, cmd_set, cmd_id, payload=b"", ctype=0x40):
     d += struct.pack("<H", crc16(d, 0, len(d)))
     return bytes(d)
 
-def wrap(payload, kind=0):
-    return b"\x55\xCC\x49\x57" + struct.pack("<HH", len(payload), kind) + payload
+def wrap(payload, kind=0, magic=0x49):
+    return bytes([0x55, 0xCC, magic, 0x57]) + struct.pack("<HH", len(payload), kind) + payload
 
 # ---------------------------------------------------------------- StreamDemux.swift
 class Demux:
@@ -63,8 +63,10 @@ class Demux:
         if self.wrapped_video_seen: self.stray += b - a; return
         self.video += self.buf[a:b]
 
-    def handle_wrapped(self, kind, payload):
+    def handle_wrapped(self, kind, payload, video=False):
         self.wrapped += 1
+        if video:
+            self.wrapped_video_seen = True; self.wrapped_video += 1; self.video += payload; return
         if self.is_duml(payload):
             self.wrapped_duml += 1; self.duml.append(bytes(payload)); return
         if not self.wrapped_video_seen and self.starts_with_nal(payload): self.wrapped_video_seen = True
@@ -77,13 +79,13 @@ class Demux:
         while i < n:
             if b[i] != 0x55: i += 1; continue
             if n - i < 4: break
-            if b[i+1] == 0xCC and b[i+2] == 0x49 and b[i+3] == 0x57:
+            if b[i+1] == 0xCC and b[i+2] in (0x49, 0x4A) and b[i+3] == 0x57:
                 if n - i < 8: break
                 ln = b[i+4] | (b[i+5] << 8)
                 if ln <= self.MAXW:
                     if n - i < 8 + ln: break
                     self.flush_raw(raw, i)
-                    self.handle_wrapped(b[i+6] | (b[i+7] << 8), bytes(b[i+8:i+8+ln]))
+                    self.handle_wrapped(b[i+6] | (b[i+7] << 8), bytes(b[i+8:i+8+ln]), video=(b[i+2] == 0x4A))
                     i += 8 + ln; raw = i; continue
                 i += 1; continue
             hi = b[i+2]
@@ -225,6 +227,18 @@ def main():
             f = duml(2, 1, seq, 9, 0x36); seq += 1; parts.append(wrap(f, 0)); frames.append(f)
     d, _ = run(b"".join(parts), rnd)
     good &= ok(bytes(d.video) == video and d.duml == frames, "wrapped-video variant: payloads re-joined, DUML separated")
+
+    # 4b) the real goggles layout (0.1.17 log): video in 55 CC 4A 57 frames of <= 4096 B, DUML in 55 CC 49 57 frames
+    parts = []; frames = []; seq = 0; i = 0
+    while i < len(video):
+        k = min(4096, rnd.randrange(1, 4097) if rnd.random() < .2 else 4096)
+        parts.append(wrap(video[i:i+k], 0, 0x4A)); i += k
+        if rnd.random() < .3:
+            f = duml(2, 1, seq, 9, 0x36, bytes(rnd.randrange(256) for _ in range(rnd.randrange(0, 40)))); seq += 1
+            parts.append(wrap(f, 0, 0x49)); frames.append(f)
+    d, pl = run(b"".join(parts), rnd)
+    good &= ok(bytes(d.video) == video and d.duml == frames, "4A video frames + 49 DUML frames: video byte-exact, DUML separated")
+    good &= ok(len(pl.pictures) == len(pics) and all(len(x) == 4 for x in pl.pictures), "no impossible NAL types, pictures intact")
 
     # 5) pure raw stream untouched
     d, pl = run(video, rnd)

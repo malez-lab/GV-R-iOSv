@@ -74,8 +74,9 @@ final class StreamDemux {
             // Need at least the first 4 bytes to decide what this is.
             if n - i < 4 { break scan }
 
-            // 1) wrapper: 55 CC 49 57
-            if buf[i + 1] == 0xCC && buf[i + 2] == 0x49 && buf[i + 3] == 0x57 {
+            // 1) wrapper: 55 CC 49 57 = DUML frame, 55 CC 4A 57 = chunk of H.264 video (v0.1.18, seen in the
+            //    0.1.17 log: `55 cc 4a 57 00 10 00 00` = 4096 video bytes follow). Same header layout.
+            if buf[i + 1] == 0xCC && (buf[i + 2] == 0x49 || buf[i + 2] == 0x4A) && buf[i + 3] == 0x57 {
                 if n - i < 8 { break scan }
                 let len = Int(buf[i + 4]) | (Int(buf[i + 5]) << 8)
                 if len <= Self.maxWrapped {
@@ -96,7 +97,7 @@ final class StreamDemux {
                     }
                     flushRaw(rawStart, i)
                     let kind = UInt16(buf[i + 6]) | (UInt16(buf[i + 7]) << 8)
-                    handleWrapped(kind: kind, payload: Array(buf[(i + 8)..<(i + 8 + len)]))
+                    handleWrapped(video: buf[i + 2] == 0x4A, kind: kind, payload: Array(buf[(i + 8)..<(i + 8 + len)]))
                     i += 8 + len
                     rawStart = i
                     continue
@@ -141,9 +142,22 @@ final class StreamDemux {
         onVideo?(Data(buf[from..<to]))
     }
 
-    private func handleWrapped(kind: UInt16, payload: [UInt8]) {
+    private func handleWrapped(video: Bool, kind: UInt16, payload: [UInt8]) {
         wrappedFrames += 1
         kinds[kind, default: 0] += 1
+
+        if video {
+            // Video chunk frame: the payload is a slice of the Annex-B stream, in order. Loose bytes between
+            // wrapper frames are no longer video from here on.
+            if !wrappedVideoSeen {
+                wrappedVideoSeen = true
+                GvLog.log("usb: video is carried inside 55 CC 4A 57 wrapper frames (first chunk \(payload.count) B)")
+            }
+            wrappedVideo += 1
+            videoBytes += payload.count
+            if !payload.isEmpty { onVideo?(Data(payload)) }
+            return
+        }
 
         if Self.isDuml(payload) {
             wrappedDuml += 1
