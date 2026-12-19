@@ -55,6 +55,7 @@ final class StreamDemux {
     private var buf = [UInt8]()
     /// v0.1.16 diagnostics: how many wrapper boundaries have been logged (bytes around the wrapper).
     private var boundaryLogged = 0
+    private var videoBoundaryLogged = 0
 
     func reset() {
         buf.removeAll(keepingCapacity: true)
@@ -79,7 +80,10 @@ final class StreamDemux {
                 let len = Int(buf[i + 4]) | (Int(buf[i + 5]) << 8)
                 if len <= Self.maxWrapped {
                     if n - i < 8 + len { break scan }          // wait for the rest
-                    if boundaryLogged < 12 {
+                    // v0.1.17: the first 12 boundaries all happen before any video arrives, so also log the first
+                    // 30 boundaries that sit inside the video (raw bytes before the wrapper).
+                    if boundaryLogged < 12 || (videoBytes > 0 && i > rawStart && videoBoundaryLogged < 30) {
+                        if boundaryLogged >= 12 { videoBoundaryLogged += 1 }
                         // Shows what surrounds a wrapper: video bytes just before it and just after it, and how
                         // many raw bytes sat between two wrappers. Used to find out whether the video chunks carry
                         // headers of their own (v0.1.16).
@@ -88,7 +92,7 @@ final class StreamDemux {
                         let end = i + 8 + len
                         let pre = hex(buf[max(rawStart, i - 12)..<i])
                         let post = hex(buf[end..<min(n, end + 12)])
-                        GvLog.log("usb: boundary#\(boundaryLogged) raw-before=\(i - rawStart)B pre=\(pre) wrapper-len=\(len) post=\(post)")
+                        GvLog.log("usb: boundary#\(boundaryLogged)/v\(videoBoundaryLogged) raw-before=\(i - rawStart)B pre=\(pre) wrapper-len=\(len) post=\(post)")
                     }
                     flushRaw(rawStart, i)
                     let kind = UInt16(buf[i + 6]) | (UInt16(buf[i + 7]) << 8)

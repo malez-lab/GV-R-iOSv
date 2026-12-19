@@ -33,6 +33,9 @@ final class H264Pipeline {
     /// v0.1.16 diagnostics: NAL types that cannot occur in a clean Annex-B stream from the goggles (stream corruption
     /// or a false start code), plus picture sizes.
     private(set) var strangeNals = 0
+    private var strangeLogged = 0
+    private var lastLen = 0
+    private var lastTail = ""
     private(set) var lastIdrBytes = 0
     private(set) var maxPicBytes = 0
     private(set) var totalPicBytes = 0
@@ -43,7 +46,11 @@ final class H264Pipeline {
             let (nals, rest) = Self.extractNalUnits(carry)
             carry = rest
             if carry.count > 4_000_000 { carry.removeAll() } // runaway guard
-            for nal in nals { handle(nal) }
+            for nal in nals {
+                handle(nal)
+                lastLen = nal.count
+                lastTail = nal.suffix(16).map { String(format: "%02x", $0) }.joined()
+            }
         }
     }
 
@@ -95,13 +102,22 @@ final class H264Pipeline {
         guard let first = nal.first, first & 0x80 == 0 else { return }   // forbidden_zero_bit must be 0
         let type = Int(first & 0x1F)
         nalCounts[type, default: 0] += 1
-        if ![1, 5, 6, 7, 8, 9, 12].contains(type) { strangeNals += 1 }
+        if ![1, 5, 6, 7, 8, 9, 12].contains(type) {
+            strangeNals += 1
+            if strangeLogged < 16 {
+                strangeLogged += 1
+                let head = nal.prefix(12).map { String(format: "%02x", $0) }.joined()
+                GvLog.log("h264: strange NAL type \(type) len=\(nal.count) head=\(head) | previous NAL len=\(lastLen) tail=\(lastTail)")
+            }
+        }
         onNal?(type, nal)
         switch type {
         case 7:
+            if nal.count > 128 { return }          // a real SPS is ~30 B; bigger = false start code inside video
             flushPicture()
             if sps != nal { sps = nal; format = nil }
         case 8:
+            if nal.count > 64 { return }
             flushPicture()
             if pps != nal { pps = nal; format = nil }
         case 6, 9:                      // SEI / access unit delimiter start a new picture

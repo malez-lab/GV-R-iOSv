@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.17
+- Log: wrapper boundaries INSIDE the video (`boundary#12/vN`, bytes just before / after the wrapper) and the bytes around
+  every false NAL start code (`h264: strange NAL ...`). The 0.1.16 log showed ~1 false start code per 250 wrapper frames,
+  which points at extra bytes next to the wrapper frames; these lines show what those bytes are.
+- H.264: SPS larger than 128 B / PPS larger than 64 B are ignored (a 51 KB "SPS" was seen: a false start code).
+
 ## 0.1.16
 - USB diagnostics for the garbled / green picture: `RawCapture` saves the first 8 MB of the logiclink pipe
   (`GoggleViewR-raw-*.bin`) and the first 6 MB of what the decoder receives (`GoggleViewR-video-*.h264`) into
