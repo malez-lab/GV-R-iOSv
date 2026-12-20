@@ -32,6 +32,8 @@ final class RtmpClient {
     private var loopRunning = false
     private var lockFails = 0
     private var transcoder: Transcoder?
+    /// RtmpCli.tcFailed: the re-encoder could not start, so the original video is sent and Auto does not adjust.
+    private var tcFailed = false
 
     // RtmpAuto: drop the bitrate when the send queue overflows, creep back up later
     private var autoActive = false, autoCap = 0, autoExpected = 0
@@ -86,16 +88,20 @@ final class RtmpClient {
         sync { _found = []; _scanDone = 0; _scanTotal = 0; lockFails = 0; if _on { _status = "Scanning network" } }
     }
 
-    func setBitrate(_ k: Int) { applyKbps(k, persist: true) }
+    func setBitrate(_ k: Int) { applyKbps(k, user: true) }
 
-    private func applyKbps(_ k: Int, persist: Bool) {
+    /// RtmpCli.setKbps: saves every change (also the ones made by Auto, like the APK); only a change made by the
+    /// user (Apply / Auto button / preset) also ends an automatic adjustment (the APK notices that in RtmpAuto.tick).
+    private func applyKbps(_ k: Int, user: Bool) {
         let changed: Bool = sync {
             if k == _kbps { return false }
             _kbps = k
+            tcFailed = false          // RtmpCli.setKbps resets tcFailed
             return true
         }
         guard changed else { return }
-        if persist { defaults.set(k, forKey: "rtmpcli_kbps"); autoActive = false }
+        defaults.set(k, forKey: "rtmpcli_kbps")
+        if user { autoActive = false }
         log("bitrate set to \(k != 0 ? "\(k) kbps" : "original")")
         sync {
             transcoder?.stop()
@@ -112,6 +118,7 @@ final class RtmpClient {
 
     private func makeTranscoder(_ k: Int) -> Transcoder {
         let t = Transcoder(kbps: k)
+        t.onFailure = { [weak self] in self?.transcoderFailed() }
         t.onOutput = { [weak self] avcc, key, sps, pps in
             guard let self = self else { return }
             self.sync {
@@ -120,6 +127,19 @@ final class RtmpClient {
             self.offer(avcc, key: key)
         }
         return t
+    }
+
+    /// Re-encoder failed (APK: tcFailed = true, useTc() false): fall back to the untouched video.
+    private func transcoderFailed() {
+        let did: Bool = sync {
+            guard _kbps > 0, !tcFailed else { return false }
+            tcFailed = true
+            transcoder?.stop(); transcoder = nil
+            if let s = srcSps, let p = srcPps { outSps = s; outPps = p; spsGen += 1 }
+            cur?.needKey = true
+            return true
+        }
+        if did { log("re-encoder failed, sending the original video") }
     }
 
     // MARK: info string for the panel (RtmpCli.Bridge.info)
@@ -144,19 +164,19 @@ final class RtmpClient {
         case 7:
             sync {
                 srcSps = nal
-                if _kbps == 0, outSps != nal { outSps = nal; spsGen += 1 }
-                if _kbps > 0, let p = srcPps { transcoder?.setParams(sps: nal, pps: p) }
+                if _kbps == 0 || tcFailed, outSps != nal { outSps = nal; spsGen += 1 }
+                if _kbps > 0, !tcFailed, let p = srcPps { transcoder?.setParams(sps: nal, pps: p) }
             }
         case 8:
             sync {
                 srcPps = nal
-                if _kbps == 0, outPps != nal { outPps = nal; spsGen += 1 }
-                if _kbps > 0, let s = srcSps { transcoder?.setParams(sps: s, pps: nal) }
+                if _kbps == 0 || tcFailed, outPps != nal { outPps = nal; spsGen += 1 }
+                if _kbps > 0, !tcFailed, let s = srcSps { transcoder?.setParams(sps: s, pps: nal) }
             }
         case 1, 5:
             let (on, k, tc) = sync { () -> (Bool, Int, Transcoder?) in
                 _lastVideoAt = Date().timeIntervalSince1970
-                return (_on, _kbps, transcoder)
+                return (_on, tcFailed ? 0 : _kbps, transcoder)
             }
             guard on else { return }
             if k == 0 {
@@ -187,7 +207,7 @@ final class RtmpClient {
         let now = ProcessInfo.processInfo.systemUptime
         var target: Int?
         sync {
-            guard now - autoChanged >= 3 else { return }
+            guard now - autoChanged >= 3, !tcFailed else { return }
             if _kbps > 0 {
                 if !autoActive { autoCap = _kbps }
                 var t = _kbps * 3 / 4
@@ -197,7 +217,7 @@ final class RtmpClient {
             } else { autoCap = 7000; target = 5000 }
             autoActive = true; autoChanged = now
         }
-        if let t = target { autoExpected = t; applyKbps(t, persist: false) }
+        if let t = target { autoExpected = t; applyKbps(t, user: false) }
     }
 
     private func autoTick() {
@@ -212,7 +232,7 @@ final class RtmpClient {
                 autoChanged = now
             } else { autoActive = false }
         }
-        if let t = target { autoExpected = t; applyKbps(t, persist: false) }
+        if let t = target { autoExpected = t; applyKbps(t, user: false) }
     }
 
     // MARK: connect loop (RtmpCli.connectNow)

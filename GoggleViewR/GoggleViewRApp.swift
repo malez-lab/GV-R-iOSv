@@ -182,37 +182,6 @@ final class ViewModel: ObservableObject {
         else { alertInfo = AlertInfo(title: "Log", message: "Could not write the log file.") }
     }
 
-    func checkUpdate() {
-        let cur = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        guard let api = URL(string: "https://api.github.com/repos/K-i-k-i-k/GoggleView-R/releases/latest") else { return }
-        var req = URLRequest(url: api, timeoutInterval: 10)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: req) { data, _, _ in
-            var info = AlertInfo(title: "Update check failed", message: "Could not reach GitHub.")
-            if let data = data,
-               let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let tag = j["tag_name"] as? String {
-                if Self.isNewer(tag, cur) {
-                    info = AlertInfo(title: "Update available", message: "\(tag) is available (you have v\(cur)).",
-                                     url: (j["html_url"] as? String).flatMap { URL(string: $0) })
-                } else {
-                    info = AlertInfo(title: "You're up to date", message: "Version v\(cur) is the latest.")
-                }
-            }
-            DispatchQueue.main.async { self.alertInfo = info }
-        }.resume()
-    }
-
-    private static func isNewer(_ tag: String, _ cur: String) -> Bool {
-        func nums(_ s: String) -> [Int] { s.trimmingCharacters(in: CharacterSet(charactersIn: "vV")).split(separator: ".").map { Int($0.filter { $0.isNumber }) ?? 0 } }
-        let a = nums(tag), b = nums(cur)
-        for i in 0..<max(a.count, b.count) {
-            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
-            if x != y { return x > y }
-        }
-        return false
-    }
-
     // MARK: text blocks shown in the panel ("LIVE STREAM" / "CAMERA SETTINGS")
 
     private func videoText() -> String {
@@ -313,7 +282,6 @@ struct DonateView: View {
                let img = UIImage(contentsOfFile: p) {
                 Image(uiImage: img).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(10)
             }
-            Text("Scan with any QRIS-enabled banking or wallet app.").font(.footnote).foregroundColor(.secondary)
             Button("Close") { pm.wrappedValue.dismiss() }
         }
         .padding()

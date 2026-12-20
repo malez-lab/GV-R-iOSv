@@ -48,13 +48,15 @@ final class WebRtcBroadcaster: NSObject {
 
     var wstate: String { sync { _state } }
     var wstat: String { sync { "\(_bytes)|\(_frames)|\(_peerCount)" } }
-    var wbr: Int { sync { _kbps } }
+    /// WebRtcPanel.wbr: 0 (Auto) whenever the saved maximum equals the 2800 kbps default, else the maximum in kbps.
+    var wbr: Int { let b = maxBitrateBps; return b == 2_800_000 ? 0 : b / 1000 }
 
     func setBitrate(_ k: Int) {
         sync { _kbps = max(0, k) }
         UserDefaults.standard.set(max(0, k), forKey: "wrtc_kbps")
         log("bitrate set to \(k > 0 ? "\(k) kbps" : "default")")
-        q.async { self.peers.forEach { $0.applyBitrate() } }
+        // No re-apply to running viewers: in the APK WebRtcGlue.tune() only runs when a viewer connects
+        // (createPeer), as the panel text says: "Bitrate applies when the next viewer connects".
     }
 
     fileprivate var maxBitrateBps: Int {
@@ -344,14 +346,20 @@ final class WrtPeer: NSObject, RTCPeerConnectionDelegate {
         pc.add(RTCIceCandidate(sdp: c, sdpMLineIndex: index, sdpMid: mid)) { _ in }
     }
 
-    /// WebRtcGlue.mx / mn / 30 fps caps.
+    /// WebRtcGlue.applyParams: max = mx (2800 kbps default), min = mn (950 kbps, lowered to mx if mx is smaller),
+    /// 30 fps cap, no resolution scaling (scaleResolutionDownBy 1.0), MAINTAIN_RESOLUTION.
     func applyBitrate() {
         guard let s = sender else { return }
         let p = s.parameters
+        let mx = owner.maxBitrateBps
+        let mn = min(950_000, mx)
         for e in p.encodings {
-            e.maxBitrateBps = NSNumber(value: owner.maxBitrateBps)
+            e.maxBitrateBps = NSNumber(value: mx)
+            e.minBitrateBps = NSNumber(value: mn)
             e.maxFramerate = NSNumber(value: 30)
+            e.scaleResolutionDownBy = NSNumber(value: 1.0)
         }
+        p.degradationPreference = NSNumber(value: RTCDegradationPreference.maintainResolution.rawValue)
         s.parameters = p
     }
 

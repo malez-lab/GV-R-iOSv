@@ -16,10 +16,23 @@ final class Transcoder {
     private var enc: VTCompressionSession?
     private var encW: Int32 = 0, encH: Int32 = 0
     private var forceKey = true
-    private var frameNo: Int64 = 0
     private var stopped = false
+    private var lastPtsMs: Int64 = 0
+    // measured source frame rate (the APK passes the real fps to MediaCodec, 30 until measured)
+    private var fps = 30
+    private var fpsCount = 0
+    private var fpsStart: TimeInterval = 0
+    /// Called once when the decoder or encoder cannot be created (APK: RtmpCli.tcFailed).
+    var onFailure: (() -> Void)?
+    private var failed = false
 
     init(kbps: Int) { self.kbps = kbps }
+
+    private func fail() {
+        guard !failed else { return }
+        failed = true
+        onFailure?()
+    }
 
     func requestSync() { queue.async { self.forceKey = true } }
 
@@ -64,7 +77,7 @@ final class Transcoder {
                     parameterSetSizes: [s.count, p.count], nalUnitHeaderLength: 4, formatDescriptionOut: &fmt)
             }
         }
-        guard st == noErr, let f = fmt else { return }
+        guard st == noErr, let f = fmt else { fail(); return }
         inFmt = f
         let attrs: [CFString: Any] = [kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
         var session: VTDecompressionSession?
@@ -72,6 +85,8 @@ final class Transcoder {
                                         imageBufferAttributes: attrs as CFDictionary, outputCallback: nil,
                                         decompressionSessionOut: &session) == noErr {
             dec = session
+        } else {
+            fail()
         }
     }
 
@@ -88,12 +103,18 @@ final class Transcoder {
                                              codecType: kCMVideoCodecType_H264, encoderSpecification: nil,
                                              imageBufferAttributes: nil, compressedDataAllocator: nil,
                                              outputCallback: nil, refcon: nil, compressionSessionOut: &s) == noErr,
-                  let session = s else { return }
+                  let session = s else { fail(); return }
+            // Same settings as RtmpCli$Tc (MediaCodec): bitrate = kbps*1000, CBR, i-frame-interval 1 s,
+            // no B-frames (max-b-frames 0), low latency / real time (latency 1, priority 0).
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Main_AutoLevel)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: kbps * 1000))
-            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: 60))
+            // constant bitrate: at most kbps*1000/8 bytes in any 1 s window
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits,
+                                 value: [NSNumber(value: kbps * 1000 / 8), NSNumber(value: 1)] as CFArray)
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: fps))
+            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: NSNumber(value: 1))
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: NSNumber(value: 60))
             VTCompressionSessionPrepareToEncodeFrames(session)
             enc = session; encW = w; encH = h; forceKey = true
@@ -101,8 +122,22 @@ final class Transcoder {
         guard let e = enc else { return }
         var props: CFDictionary?
         if forceKey { props = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary; forceKey = false }
-        let pts = CMTime(value: frameNo, timescale: 60)
-        frameNo += 1
+        // real capture time (not a fixed 60 fps clock) so the rate control sees the true frame rate
+        let nowT = ProcessInfo.processInfo.systemUptime
+        var ms = Int64(nowT * 1000)
+        if ms <= lastPtsMs { ms = lastPtsMs + 1 }
+        lastPtsMs = ms
+        let pts = CMTime(value: ms, timescale: 1000)
+        if fpsStart == 0 { fpsStart = nowT }
+        fpsCount += 1
+        if nowT - fpsStart >= 1 {
+            let m = max(5, min(120, Int((Double(fpsCount) / (nowT - fpsStart)).rounded())))
+            if abs(m - fps) >= 2 {
+                fps = m
+                VTSessionSetProperty(e, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: m))
+            }
+            fpsCount = 0; fpsStart = nowT
+        }
         VTCompressionSessionEncodeFrame(e, imageBuffer: image, presentationTimeStamp: pts, duration: .invalid,
                                         frameProperties: props, infoFlagsOut: nil) { [weak self] status, _, sb in
             guard let self = self, status == noErr, let sb = sb else { return }

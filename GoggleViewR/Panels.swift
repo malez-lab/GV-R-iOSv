@@ -8,11 +8,19 @@ import WebKit
 /// synchronously. So: getters read a cached state object (`window.__GS`) that
 /// Swift refreshes twice a second, and setters post a message to Swift.
 enum GShim {
-    static let js = """
+    /// Version text shown on the About page: always the project version (Info.plist CFBundleShortVersionString).
+    static var version: String {
+        "v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0")
+    }
+
+    /// Computed (not cached) so a panel opened after the log button was activated already starts with it on.
+    static var js: String {
+        let logOn = UserDefaults.standard.bool(forKey: "log") ? "true" : "false"
+        return """
     (function(){
       var S = window.__GS = {
-        info:"0|Off||0|0|0||0||0|0|", ver:"v0.1.12", source:"Source: None",
-        video:"", cam:"", land:false, port:4321, portBtn:false, logOn:false,
+        info:"0|Off||0|0|0||0||0|0|", ver:"\(version)", source:"Source: None",
+        video:"", cam:"", land:false, port:4321, portBtn:false, logOn:\(logOn),
         mapSlot:0, mapSplit:false, wmode:false, wstate:"off", wstat:"0|0|0", wbr:0
       };
       window.__setGS = function(o){ for (var k in o) S[k]=o[k]; };
@@ -32,12 +40,13 @@ enum GShim {
         setWmode:function(b){post('setWmode',b);}, setBitrate:function(i){post('setBitrate',i);},
         wsetbr:function(i){post('wsetbr',i);}, wtoggle:function(){post('wtoggle');},
         qr:function(s){post('qr',s);}, donate:function(){post('donate');},
-        checkUpd:function(){post('checkUpd');}, saveLog:function(){post('saveLog');},
+        saveLog:function(){post('saveLog');},
         logActivated:function(){post('logActivated');}, mapToggle:function(){post('mapToggle');},
         mapOpen:function(){post('mapOpen');}
       };
     })();
     """
+    }
 }
 
 final class GHandler: NSObject, WKScriptMessageHandler {
@@ -59,7 +68,6 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         case "mapOpen":      vm.openMapFs()
         case "qr":           if let s = d["a"] as? String { vm.sheet = .qr(s) }
         case "donate":       vm.sheet = .donate
-        case "checkUpd":     vm.checkUpdate()
         case "saveLog":      vm.saveLog()
         case "logActivated": UserDefaults.standard.set(true, forKey: "log")
         case "setWmode":     vm.setWmode((d["a"] as? Bool) ?? (((d["a"] as? Int) ?? 0) == 1))

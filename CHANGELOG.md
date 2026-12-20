@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.1.27
+- About: the "Check updates" button is removed (button, its styling and script, and the native GitHub update check). The
+  Donate button moves up into its place (same 26 px gap under the description).
+
+## 0.1.26
+Apply / Auto (bitrate) now behave like the APK:
+- RTMP: every bitrate change is saved, also the ones Auto makes when the send queue overflows (APK `RtmpCli.setKbps`
+  writes `rtmpcli_kbps` for every caller). After a restart the app resumes at the last value, even an auto-lowered one.
+  Pressing Apply / Auto / a preset still ends an automatic adjustment right away.
+- WebRTC: a new bitrate is no longer pushed to viewers that are already connected. In the APK `WebRtcGlue.tune()` runs only
+  when a viewer connects, which is what the panel text says ("Bitrate applies when the next viewer connects").
+- WebRTC: the panel shows Auto (0) whenever the saved maximum is the 2800 kbps default, so typing 2800 and pressing Apply
+  reads as Auto, as in the APK (`wbr`).
+- Checked and identical already: Apply / Auto / preset buttons and the 0.1 - 20 Mbps check are the same panel file; changing
+  to the same value does nothing; Auto (0) sends the original video and restores its SPS/PPS; any change restarts the
+  re-encoder and forces a keyframe.
+
+## 0.1.25
+Bitrate handling brought in line with the APK (decompiled 0.1.13: `RtmpAuto`, `RtmpCli$Tc`, `WebRtcGlue`):
+- RTMP re-encoder (`Transcoder`): constant bitrate (data-rate limit kbps*1000/8 bytes per second), keyframe at least every
+  1 s (APK `i-frame-interval 1`; was every 60 frames), frame rate measured from the source and 30 until measured (was a
+  fixed 60), real capture timestamps instead of a fixed 60 fps clock, no B-frames, real time. Profile stays Main
+  (the APK does not set one).
+- RTMP: if the decoder or encoder cannot be created the app now falls back to the untouched video and Auto stops adjusting
+  (APK `tcFailed`); choosing a bitrate again resets it.
+- WebRTC: besides the maximum (2800 kbps default) and the 30 fps cap it now sets the minimum bitrate 950 kbps (lowered to the
+  maximum if that is smaller), `scaleResolutionDownBy 1.0` and MAINTAIN_RESOLUTION, like `WebRtcGlue`.
+- Unchanged on purpose: Auto's rules were already identical (3 s between changes, x3/4 down to 950 kbps, 5000 start /
+  7000 cap from Auto, +10 % every 45 s). iOS still does not save the auto-lowered value (the APK does).
+
+## 0.1.24
+- Donate: removed the "Scan with any QRIS-enabled banking or wallet app." line under the QR code.
+- About: the version text is now the project version (`v0.1.24`, read from Info.plist) instead of the hard-coded `v0.1.12`.
+- About: tapping the version text (10 taps unlock the log button) no longer shows the press highlight.
+- Log button: once unlocked it stays on after the app is closed and reopened. The panel used to start with the log state
+  off and only receive the saved value half a second later, after the page had already checked it; the saved value is now
+  injected before the page scripts run.
+
 ## 0.1.23
 - WebRTC "Waiting for Video Feed..." now matches the APK (decompiled with apktool): native text, orange 0xFFFFA400, bold 28, centered, max 2 lines, 16 padding, black background and shadow; the three dots blink without shifting the text.
 
