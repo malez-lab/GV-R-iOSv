@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.43
+**Exit button is black and white:** black rounded square with a thin grey outline (like About) and a white power symbol.
+While pressed it lights up red (`#FF1F1F`). Same size and position as 0.1.42. `docs/exit-icon.svg` / `.png` updated.
+
 ## 0.1.42
 **Exit button redesigned** (lower panel, `Web/rtmpc-panel.html`; icon in `docs/exit-icon.svg` / `.png`):
 - The round red icon is now a **rounded square** (same red power symbol, corner radius matches the About button).
