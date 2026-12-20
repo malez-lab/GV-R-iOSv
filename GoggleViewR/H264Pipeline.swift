@@ -69,6 +69,9 @@ final class H264Pipeline {
         }
     }
 
+    /// Current SPS / PPS (nil before the first ones arrived or after a link drop). Not for calls from `queue` itself.
+    func parameterSets() -> ([UInt8]?, [UInt8]?) { queue.sync { (sps, pps) } }
+
     func reset() {
         queue.async { [self] in
             carry.removeAll(); pending.removeAll(); pendingKey = false

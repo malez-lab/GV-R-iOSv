@@ -1327,7 +1327,10 @@ bPhone.addEventListener('click',function(){
   phoneTick();
   if(phoneLL){map.setView(phoneLL,Math.max(map.getZoom(),15),{animate:false});}
 });
-function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){toggleFs();}}
+function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){
+  // iOS: while the replay popup is open, Back only closes the popup; the next Back leaves fullscreen
+  try{if(window.GVMap.replayOpen()){window.GVMap.replayClose();return;}}catch(x){}
+  toggleFs();}}
 bBack.addEventListener('click',goBack);
 document.getElementById('bBk').addEventListener('click',goBack);
 bTr.addEventListener('click',function(){slOn=!slOn;btns();slKick();});

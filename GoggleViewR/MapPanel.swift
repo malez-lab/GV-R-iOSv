@@ -28,7 +28,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         let arr = (try? JSONSerialization.data(withJSONObject: [saved])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
         (function(){
-          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true};
+          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true, replay:false};
           window.__gvSet = function(o){ for (var k in o) S[k]=o[k]; };
           function post(n,a){ try{ return window.webkit.messageHandlers.GVMap.postMessage({n:n,a:(a===undefined?null:a)}); }catch(e){ return Promise.resolve(null); } }
           window.GVMap = {
@@ -38,6 +38,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             pos:function(){ return S.pos; },
             split:function(){ return !!S.split; },
             hasClip:function(){ return !!S.clip; }, live:function(){ return !!S.live; },
+            replayOpen:function(){ return !!S.replay; }, replayClose:function(){ post('replayClose'); },
             loadMap:function(){ return S.saved; },
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
@@ -89,15 +90,18 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "unsave":
             UserDefaults.standard.removeObject(forKey: "gvmap_saved")
             ClipRecorder.shared.onUnsave()
+            ReplayPopup.closeAll()                      // APK GvRec.discard -> RepPop.cleanup -> closeAll
         case "unpin": ClipRecorder.shared.unpin()
+        case "replayClose": ReplayPopup.closeAll()     // Back in fullscreen map: first close the popup only
         case "replay":                                  // APK GVMap.replay -> GvRec.replay -> RepPop popup
             if let u = ClipRecorder.shared.currentURL {
-                DispatchQueue.main.async { self.vm?.replayURL = u }
+                DispatchQueue.main.async { ReplayPopup.show(url: u) }
             }
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
             let on = (a as? Bool) ?? false
             DispatchQueue.main.async {
+                if !on { ReplayPopup.closeAll() }          // APK GvMapBridge.fs(false) -> RepPop.closeAll
                 self.vm?.mapFs = on
                 if !on { self.vm?.setVideoFs(false) }     // "<" = back to the main menu, not to a fullscreen video
             }

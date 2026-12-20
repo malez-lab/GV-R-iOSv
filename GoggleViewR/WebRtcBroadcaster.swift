@@ -32,11 +32,11 @@ final class WebRtcBroadcaster: NSObject {
     private var conns = [WsConn]()
     private var peers = [WrtPeer]()
 
-    private static let factory: RTCPeerConnectionFactory = {
-        RTCInitializeSSL()
-        return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
-                                        decoderFactory: RTCDefaultVideoDecoderFactory())
-    }()
+    /// Created when WebRTC is switched on and released when it is switched off (APK `stop()` calls
+    /// `peerConnectionFactory.dispose()`), so while WebRTC is off no libwebrtc thread, codec factory or SSL state exists.
+    private var factory: RTCPeerConnectionFactory?
+    /// The goggles' current SPS / PPS (from `H264Pipeline`), asked once when WebRTC is switched on mid-stream.
+    var parameterSets: (() -> ([UInt8]?, [UInt8]?))?
     private var source: RTCVideoSource?
     private var capturer: RTCVideoCapturer?
     fileprivate var track: RTCVideoTrack?
@@ -87,11 +87,20 @@ final class WebRtcBroadcaster: NSObject {
     private func start() {
         sync { _state = "busy"; _bytes = 0; _frames = 0 }
         q.async {
-            let src = Self.factory.videoSource()
+            RTCInitializeSSL()
+            let f = RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(),
+                                             decoderFactory: RTCDefaultVideoDecoderFactory())
+            self.factory = f
+            let src = f.videoSource()
             self.source = src
             self.capturer = RTCVideoCapturer(delegate: src)
-            self.track = Self.factory.videoTrack(with: src, trackId: "gv-video")
+            self.track = f.videoTrack(with: src, trackId: "gv-video")
             self.decoder.onFrame = { [weak self] pb in self?.emit(pb) }
+            // SPS / PPS that arrived before WebRTC was on are not kept here (nothing runs while it is off): ask the pipeline
+            if let ps = self.parameterSets?() {
+                if let sps = ps.0 { self.decoder.setSps(sps) }
+                if let pps = ps.1 { self.decoder.setPps(pps) }
+            }
             self.openListener(attempt: 0)
         }
     }
@@ -134,6 +143,7 @@ final class WebRtcBroadcaster: NSObject {
     }
 
     func stop() {
+        guard sync({ _state }) != "off" else { return }          // already off: nothing exists, nothing to do
         q.async { self.teardown(); self.log("WebRTC stopped") }
     }
 
@@ -141,14 +151,23 @@ final class WebRtcBroadcaster: NSObject {
         listener?.cancel(); listener = nil
         conns.forEach { $0.c.cancel() }; conns.removeAll()
         peers.forEach { $0.close() }; peers.removeAll()
+        decoder.onFrame = nil
         decoder.reset()
         track = nil; source = nil; capturer = nil
-        sync { _state = "off"; _peerCount = 0; running = false }
+        factory = nil                      // last reference: libwebrtc threads, encoder / decoder factories go away
+        sync { _state = "off"; _peerCount = 0; running = false; _bytes = 0; _frames = 0 }
+        // Drop libwebrtc's global SSL state too, unless WebRTC was switched on again in the meantime.
+        q.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self = self, self.factory == nil, self.sync({ self._state }) == "off" else { return }
+            RTCCleanupSSL()
+        }
     }
 
     // MARK: video input (H264Pipeline queue)
 
     func feed(type: Int, nal: [UInt8]) {
+        // WebRTC off: nothing happens here at all (no SPS / PPS bookkeeping, no VideoToolbox session, no copy).
+        guard sync({ _state }) != "off" else { return }
         switch type {
         case 7: decoder.setSps(nal)
         case 8: decoder.setPps(nal)
@@ -293,12 +312,12 @@ final class WebRtcBroadcaster: NSObject {
     // MARK: signaling
 
     private func onOpen(_ w: WsConn) {
-        guard peers.count < Self.maxViewers, let track = track else {
+        guard peers.count < Self.maxViewers, let track = track, let factory = factory else {
             sendJSON(w, ["type": "full"])
             q.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.drop(w) }
             return
         }
-        let p = WrtPeer(owner: self, conn: w, factory: Self.factory, track: track)
+        let p = WrtPeer(owner: self, conn: w, factory: factory, track: track)
         w.peer = p
         peers.append(p)
         syncPeers()
@@ -467,6 +486,7 @@ final class WebRtcBroadcaster {
     var wstate: String { "off" }
     var wstat: String { "0|0|0" }
     var wbr: Int { 0 }
+    var parameterSets: (() -> ([UInt8]?, [UInt8]?))?
     func setBitrate(_ k: Int) {}
     func toggle() { GvLog.log("webrtc: WebRTC package not linked in this build") }
     func stop() {}

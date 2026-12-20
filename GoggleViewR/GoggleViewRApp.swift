@@ -111,8 +111,6 @@ final class ViewModel: ObservableObject {
     @Published var portBtn = false
     @Published var wmode = UserDefaults.standard.bool(forKey: "wmode")
     @Published var sheet: ActiveSheet?
-    /// Replay popup (APK `RepPop`): a floating box over the app, not a sheet. nil = closed.
-    @Published var replayURL: URL?
     @Published var alertInfo: AlertInfo?
 
     // link state
@@ -223,6 +221,10 @@ final class ViewModel: ObservableObject {
             RtmpClient.shared.feed(type: type, nal: nal)
             WebRtcBroadcaster.shared.feed(type: type, nal: nal)
         }
+        ReplayPopup.onVisibility = { [weak self] on in
+            self?.mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({replay:\(on)})")
+        }
+        WebRtcBroadcaster.shared.parameterSets = { [weak self] in self?.pipeline.parameterSets() ?? (nil, nil) }
         let c = cache
         RtmpClient.shared.camProvider = { c.cam }
         RtmpClient.shared.gpsProvider = { c.gps }
@@ -403,6 +405,9 @@ final class ViewModel: ObservableObject {
     func setWmode(_ on: Bool) {
         wmode = on
         UserDefaults.standard.set(on, forKey: "wmode")
+        // Leaving WebRTC mode turns WebRTC completely off (server, viewers, decoder, libwebrtc), it must not keep
+        // running behind the RTMP scanner page.
+        if !on { WebRtcBroadcaster.shared.stop() }
     }
 
     func openMapFs() {
@@ -814,13 +819,6 @@ struct ContentView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                         .opacity(vm.fsBar ? 1 : 0)
                         .allowsHitTesting(vm.fsBar)
-                }
-
-                if let u = vm.replayURL {
-                    ReplayPopup(url: u, bounds: geo.size,
-                                onClose: { vm.replayURL = nil },
-                                onExport: { vm.sheet = .share($0) })
-                        .id(u.path)
                 }
 
                 if let t = vm.toast {

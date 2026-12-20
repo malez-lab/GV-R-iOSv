@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.1.46
+**Back in the fullscreen map while the replay popup is open** closes only the popup. Before, the same tap also left the
+fullscreen map and went to the main menu. Now the first Back closes the popup, the second Back leaves the map.
+(`gvmap.html` `goBack` asks the app through `GVMap.replayOpen()` / `replayClose()`.)
+
+## 0.1.45
+**Replay popup: same UI as the APK.** The iOS-only export (share) button is gone. The bottom bar is now exactly the APK's:
+play / pause icon, seek bar, `m:ss / m:ss`, and 26 pt kept free on the right for the resize grip in the bottom-right corner.
+The drop shadow was removed too (the APK popup has none).
+
+## 0.1.44
+**Replay popup rebuilt from the APK's `RepPop`** (`ReplayView.swift`). The SwiftUI version could not be dragged or resized
+(its drag was measured inside the box that was moving, so the movement cancelled itself) and sometimes left the screen
+unresponsive. Now, like the APK's non-modal `Dialog` window:
+- It is a floating native view on the app window. Touches outside the box go straight to the app below (map, buttons).
+- Drag it by the **header or the picture**; resize it with the **grip in the bottom-right corner** (3 orange diagonal lines).
+  Moves are computed from the fixed window, not from the box itself.
+- APK limits: default `min(420, screen - 24)` x `min(300, screen - 24)` pt, centred; minimum 230 x 150; at least 56 pt of the
+  width and the header stay on the screen; size and position are remembered between openings.
+- Tap on the picture (or the play icon) = play / pause, `Tap to replay` when the clip ended, `Cannot play clip` on errors.
+  Touching the seek bar pauses the clip and resumes it when released (APK behaviour). The export button (share sheet) stays.
+- It closes when the map leaves fullscreen and when the saved map is discarded (APK `GvMapBridge.fs(false)`, `RepPop.cleanup`).
+
+**WebRTC off now means completely off:**
+- The libwebrtc factory (its threads, encoder / decoder factories) is created when WebRTC is switched on and released when it
+  is switched off, like the APK's `peerConnectionFactory.dispose()`. libwebrtc's SSL state is released too.
+- While WebRTC is off the goggles' NAL units are ignored (before, SPS / PPS still rebuilt a VideoToolbox decoder session on
+  every picture group). When WebRTC is switched on mid-stream the current SPS / PPS are taken from `H264Pipeline`.
+- Leaving WebRTC mode (the 5-tap switch back to RTMP Scanner) now switches WebRTC off; before it kept serving on :8080.
+
 ## 0.1.43
 **Exit button is black and white:** black rounded square with a thin grey outline (like About) and a white power symbol.
 While pressed it lights up red (`#FF1F1F`). Same size and position as 0.1.42. `docs/exit-icon.svg` / `.png` updated.
