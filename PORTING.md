@@ -14,7 +14,8 @@
 | **Double-tap video -> fullscreen video, back; arrow to restore the head bar** (APK 0.1.13 `GvrDbl`, `GvrArrow`) | `GoggleViewRApp.swift` (`videoFs`, `GvOrientation`) | v0.1.19; arrows re-checked against the APK in v0.1.29 (up arrow was never shown, see CHANGELOG), untested on device |
 | **`<` back button in the fullscreen map** (44x44 like the other map buttons, bottom-right in both orientations; SAVE MAP / DISCARD centred beside it in portrait, screen-centred in landscape) | `Web/gvmap.html` (`#bBk`, `#bBar`) + `MapPanel.swift` | v0.1.21, layout checked in headless Chromium, untested on iOS on device |
 | **No zoom in menu / About / QR; press highlight on all buttons** (Android WebView tap highlight) | `PressFX.swift`, `Panels.swift`, `Web/*.html` viewport | v0.1.20, untested on device |
-| Wi-Fi tuning panel (`wifi-panel.html`), clip recording/replay (Replay Before Loss), rbl download, feature menu, fullscreen 4:3->16:9 button, release notes/about, crash log | not ported - see `docs/APK-GAP-0.1.13.md` | missing |
+| **28 s clip on SAVE MAP** (APK `GvRec.onMap`, `exportLast`) | `ClipRecorder.swift` (ring of the pipeline's CMSampleBuffers, AVAssetWriter passthrough MP4 in Documents), hooks in `H264Pipeline`, `MapPanel` | v0.1.33, untested on device |
+| Wi-Fi tuning panel (`wifi-panel.html`), clip replay popup / loss detection (Replay Before Loss), rbl download, feature menu, fullscreen 4:3->16:9 button, release notes/about, crash log | not ported - see `docs/APK-GAP-0.1.13.md` | missing |
 
 
 ## Notes

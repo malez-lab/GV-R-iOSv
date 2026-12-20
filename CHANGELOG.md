@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.33
+**SAVE MAP also saves a 28 second clip**, like APK 0.1.13 (`GvMap.saveMap` -> `GvRec.onMap`, `GvRec.WINDOW_US` = 28 s):
+- While the Map Overlay switch is on, the last 28 s of the goggles video (USB or Wi-Fi) are kept (`ClipRecorder`).
+- Pressing SAVE MAP cuts them, starting on a keyframe, into `GoggleView_replay_yyyyMMdd_HHmmss.mp4` (the APK's file
+  name), written without re-encoding. The APK exports to Downloads; here the file is in the app's Documents folder, so it
+  shows up in the Files app under On My iPhone > GoggleViewR (file sharing was already enabled). A message at the bottom
+  tells the name and length.
+- DISCARD keeps the clip, as in the APK: pressing SAVE MAP again does not cut a second clip, it says the clip is already
+  saved.
+- Memory: the ring holds at most about 80 MB; at a very high bitrate the clip can be a little shorter than 28 s.
+- Not part of this: Replay Before Loss (bRep button, replay popup, loss detection) - see `docs/APK-GAP-0.1.13.md`.
+
 ## 0.1.32
 - Donate: the title reads "Support GoggleView R".
 - No press highlight on the menu title (WebRTC / RTMP Scanner) and the server / status text under it (the 5-tap mode

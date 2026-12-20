@@ -10,6 +10,8 @@ final class H264Pipeline {
     var onSize: ((Int, Int) -> Void)?
     /// Every NAL (SPS/PPS/slices) before the first-IDR gate. Used by the RTMP publisher.
     var onNal: ((Int, [UInt8]) -> Void)?
+    /// Every assembled picture (sample buffer + keyframe flag), for the 28 s SAVE MAP clip (`ClipRecorder`).
+    var onPicture: ((CMSampleBuffer, Bool) -> Void)?
     private let queue = DispatchQueue(label: "gvr.h264")
 
     private var carry = [UInt8]()
@@ -222,6 +224,7 @@ final class H264Pipeline {
                     Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
             }
         }
+        onPicture?(sb, key)
         DispatchQueue.main.async { [weak self] in
             guard let layer = self?.layer else { return }
             if layer.status == .failed {

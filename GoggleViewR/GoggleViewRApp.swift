@@ -49,8 +49,13 @@ final class ViewModel: ObservableObject {
     @Published var arrowAtRest = false      // false = parked above the screen edge and transparent, true = in place (APK translationY / alpha)
     @Published var landscape = false
     @Published var hasVideo = false
-    @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split")
-    @Published var mapFs = false
+    @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split") {
+        didSet { ClipRecorder.shared.active = mapSplit || mapFs }     // 28 s clip is recorded while the map is on
+    }
+    @Published var mapFs = false {
+        didSet { ClipRecorder.shared.active = mapSplit || mapFs }
+    }
+    @Published var toast: String?
     @Published var portBtn = false
     @Published var wmode = UserDefaults.standard.bool(forKey: "wmode")
     @Published var sheet: ActiveSheet?
@@ -103,6 +108,9 @@ final class ViewModel: ObservableObject {
             GvLog.log("video: " + self.pipeline.summary + " duml crc8=\(self.duml.crc8Ok) crc16=\(self.duml.crc16Ok) cand=\(self.duml.candidates)")
         }
         pipeline.onSize = { [weak self] w, h in self?.size = "\(w)x\(h)" }
+        // SAVE MAP also saves the last 28 s of video (APK GvRec): every picture goes to the recorder while the map is on.
+        pipeline.onPicture = { sb, key in ClipRecorder.shared.feed(sb, key: key) }
+        ClipRecorder.shared.onMessage = { [weak self] m in self?.showToast(m) }
         // Goggles 3 Wi-Fi link (WifiRx). USB wins when both are present so the streams never interleave.
         WifiRx.shared.onFrame = { [weak self] frame in
             guard let self = self, Date().timeIntervalSince(self.lastUsb) > 2 else { return }
@@ -125,6 +133,7 @@ final class ViewModel: ObservableObject {
     func register(_ w: WKWebView) { panels.append(WeakWeb(v: w)) }
 
     func start() {
+        ClipRecorder.shared.active = mapSplit || mapFs
         KeepAlive.shared.start()
         transport.start()
         WifiRx.shared.start()
@@ -206,6 +215,17 @@ final class ViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    private var toastWork: DispatchWorkItem?
+
+    /// Short message at the bottom (APK Toast).
+    func showToast(_ m: String) {
+        toast = m
+        toastWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.toast = nil }
+        toastWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
     }
 
     /// APK `GvrArrow.click`: the chevron was tapped -> head bar back, stage back to its normal height.
@@ -532,6 +552,19 @@ struct ContentView: View {
                     .position(x: mapRect.midX, y: mapRect.midY)
                     .opacity(mapShown ? 1 : 0)
                     .allowsHitTesting(mapShown)
+
+                if let t = vm.toast {
+                    Text(t)
+                        .font(.system(size: 13))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 14).padding(.vertical, 8)
+                        .background(Color.black.opacity(0.85))
+                        .cornerRadius(10)
+                        .frame(maxWidth: w * 0.9)
+                        .position(x: w / 2, y: h - 56)
+                        .allowsHitTesting(false)
+                }
 
                 // APK GvrArrow: 64x44 dp hollow orange chevron, top centre, 11.5 dp below the top of the stage,
                 // slides 36 dp down while fading in, and back up while fading out. Tap = show the head bar.

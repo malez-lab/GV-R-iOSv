@@ -83,8 +83,12 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             try? fh.seek(toOffset: off)
             let data = (try? fh.read(upToCount: len)) ?? Data()
             replyHandler(data.base64EncodedString(), nil); return
-        case "saveMap": if let s = a as? String { UserDefaults.standard.set(s, forKey: "gvmap_saved") }
-        case "unsave": UserDefaults.standard.removeObject(forKey: "gvmap_saved")
+        case "saveMap":
+            if let s = a as? String { UserDefaults.standard.set(s, forKey: "gvmap_saved") }
+            ClipRecorder.shared.onSaveMap()            // APK GvMap.saveMap -> GvRec.onMap: also saves the last 28 s of video
+        case "unsave":
+            UserDefaults.standard.removeObject(forKey: "gvmap_saved")
+            ClipRecorder.shared.onUnsave()
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
             let on = (a as? Bool) ?? false
