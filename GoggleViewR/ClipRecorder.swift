@@ -122,6 +122,24 @@ final class ClipRecorder {
         }
     }
 
+    /// APK `GvRec.purgeOnExit` when no map is SAVED: drops the rolling 28 s buffer and deletes the saved clip files
+    /// (`GoggleView_replay_*.mp4`, `clip_tmp.mp4`) from the app's Documents folder. Blocks until done (called right before exit).
+    func purgeOnExit() {
+        lock.lock(); _active = false; _pinned = false; lock.unlock()
+        q.sync {
+            ring.removeAll(); ringBytes = 0; sinceTrim = 0; kept = false
+            let fm = FileManager.default
+            if let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+               let files = try? fm.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil) {
+                for f in files where (f.lastPathComponent.hasPrefix("GoggleView_replay_") && f.pathExtension == "mp4")
+                    || f.lastPathComponent == "clip_tmp.mp4" {
+                    try? fm.removeItem(at: f)
+                }
+            }
+        }
+        clipURL = nil
+    }
+
     // MARK: map buttons (GVMap.saveMap / GVMap.unsave)
 
     /// SAVE MAP.

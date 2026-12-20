@@ -409,6 +409,24 @@ final class ViewModel: ObservableObject {
         mapWeb?.evaluateJavaScript("window.gvOpenFs&&window.gvOpenFs()")
     }
 
+    /// Exit button (left of About). APK `RepPop.exitClean`: while the map is SAVED nothing is deleted. Otherwise the
+    /// GPS position (goggles `DumlProbe` and phone `PhoneLoc`) and the 28 s clip are wiped before the app closes.
+    func exitApp() {
+        let saved = !(UserDefaults.standard.string(forKey: "gvmap_saved") ?? "").isEmpty
+        if saved {
+            GvLog.log("exit: map is SAVED, GPS position and 28 s clip kept")
+        } else {
+            duml = DumlStats()
+            PhoneLocation.shared.clear()
+            mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({pos:'',phone:''})")
+            ClipRecorder.shared.purgeOnExit()
+            GvLog.log("exit: map not SAVED, GPS position and 28 s clip deleted")
+        }
+        transport.stop()
+        WebRtcBroadcaster.shared.stop()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { exit(0) }
+    }
+
     func saveLog() {
         if let url = GvLog.shared.save() { sheet = .share(url) }
         else { alertInfo = AlertInfo(title: "Log", message: "Could not write the log file.") }

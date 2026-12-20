@@ -35,6 +35,12 @@ final class PhoneLocation: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// APK `PhoneLoc.clear()`: forget the last fix (exit without a SAVED map).
+    func clear() {
+        hasFix = false; lat = 0; lon = 0; acc = 0; hdg = -1; gpsBrg = -1; n = 0
+        if started { mgr.stopUpdatingLocation(); mgr.stopUpdatingHeading() }
+    }
+
     func snapshot() -> String {
         guard hasFix else { return "" }
         var h = hdg

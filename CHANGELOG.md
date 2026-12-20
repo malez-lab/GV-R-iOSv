@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+**Exit button** (red power icon, left of About in the lower panel; icon in `docs/exit-icon.svg` / `.png`):
+- Closes the app (APK `RepPop.exitClean`). If the map is **not SAVED**, the GPS positions (goggles `DumlProbe` and phone
+  `PhoneLoc`) and the 28 s clip files (`GoggleView_replay_*.mp4`, also the ones in Files > GoggleViewR) are deleted first.
+- If the map is **SAVED**, the saved map, its GPS position and the 28 s clip are kept.
+- No confirmation question. The USB link and WebRTC are closed before the app exits.
+
 ## 0.1.40
 **Replay popup looks like the APK's** (`RepPop.make`), no longer the iOS system player in a full-screen sheet:
 - A floating box with an orange border over the app: header `REPLAY BEFORE LOSS` + close cross, the picture, and a bottom

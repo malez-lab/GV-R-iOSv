@@ -40,7 +40,7 @@ enum GShim {
         setWmode:function(b){post('setWmode',b);}, setBitrate:function(i){post('setBitrate',i);},
         wsetbr:function(i){post('wsetbr',i);}, wtoggle:function(){post('wtoggle');},
         qr:function(s){post('qr',s);}, donate:function(){post('donate');},
-        saveLog:function(){post('saveLog');},
+        saveLog:function(){post('saveLog');}, exitApp:function(){post('exitApp');},
         logActivated:function(){post('logActivated');}, mapToggle:function(){post('mapToggle');},
         mapOpen:function(){post('mapOpen');}
       };
@@ -69,6 +69,7 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         case "qr":           if let s = d["a"] as? String { vm.sheet = .qr(s) }
         case "donate":       vm.sheet = .donate
         case "saveLog":      vm.saveLog()
+        case "exitApp":      vm.exitApp()
         case "logActivated": UserDefaults.standard.set(true, forKey: "log")
         case "setWmode":     vm.setWmode((d["a"] as? Bool) ?? (((d["a"] as? Int) ?? 0) == 1))
         case "wtoggle":      WebRtcBroadcaster.shared.toggle()
