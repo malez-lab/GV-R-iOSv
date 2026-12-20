@@ -28,6 +28,8 @@ final class AccessoryTransport: NSObject, StreamDelegate {
     /// Complete DUML frames (telemetry, camera, GPS) from every channel.
     var onAux: ((Data) -> Void)?
     var onStatus: ((String) -> Void)?
+    /// Goggles model found in the accessory identity (APK `MainActivity.H0` + `i.b`), e.g. "DJI Goggles 3".
+    var onModel: ((String) -> Void)?
     /// Called when the accessory link is torn down, so the decoder can drop its state and wait for a new IDR.
     var onReset: (() -> Void)?
     /// Called every 5 s while connected; the app uses it to log decoder statistics next to the link ones.
@@ -137,6 +139,11 @@ final class AccessoryTransport: NSObject, StreamDelegate {
             return
         }
         GvLog.log("usb: accessory name=\(acc.name) manufacturer=\(acc.manufacturer) model=\(acc.modelNumber) fw=\(acc.firmwareRevision) hw=\(acc.hardwareRevision) protocols=\(acc.protocolStrings)")
+
+        if let m = GogglesModel.fromAccessory(acc) {
+            GvLog.log("usb: goggles model from accessory = \(m)")
+            onModel?(m)
+        }
 
         let offered = acc.protocolStrings.filter { declared.contains($0) }
         guard !offered.isEmpty else {

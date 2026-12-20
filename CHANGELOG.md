@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.37
+**Goggles model in Stats > Live Link > Source** (APK `mod.goggleview.i`, `MainActivity.H0` / `I0`):
+- New `GogglesModel.swift`, a port of the APK model table (Goggles 3 / Integra / 2 / N3, FPV Goggles V1 / V2, FPV Racer,
+  Racing Edition). The model is detected like the APK does: first from the MFi accessory identity (manufacturer, model,
+  name, revisions), then from the DUML bytes the goggles send (case-insensitive alias scan); a DUML hit replaces the
+  accessory one. Unknown model = `DJI Goggles`; the model is forgotten when the link drops.
+- Connecting Goggles 3 over USB now shows `Source: DJI Goggles 3` (was `Source: DJI Goggles (USB)`). The Wi-Fi label
+  `DJI Goggles 3 (Wi-Fi)` is unchanged.
+- The status line `Opened com.dji.logiclink on DJI_GOGGLES (...)` is no longer shown (still written to the log).
+- `tools/test_goggles_model.py` checks the alias table (also run in CI).
+
 ## 0.1.36
 **Fullscreen video is landscape only** (APK `GvrDbl.toggle`: `setRequestedOrientation(6)`):
 - Double-tap fullscreen used to stay in portrait, e.g. on iOS 15, where the old geometry request does not exist, and it

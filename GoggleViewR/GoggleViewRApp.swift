@@ -124,6 +124,8 @@ final class ViewModel: ObservableObject {
     private var wifiOn = false
     private var wifiBytes = 0
     private var lastUsb = Date.distantPast
+    /// Goggles model (APK `MainActivity.K`): from the accessory identity, then from DUML bytes. nil = unknown.
+    private var gogglesModel: String?
     private var tickCount = 0
 
     let transport = AccessoryTransport()
@@ -174,8 +176,9 @@ final class ViewModel: ObservableObject {
 
     init() {
         transport.onStatus = { [weak self] s in
-            // The "No MFi accessory connected..." and "USB rx[...] ... trigger sent=... failed=..." lines are not shown (still logged).
-            self?.status = (s.hasPrefix("No MFi accessory connected") || s.hasPrefix("USB rx[")) ? "" : s
+            // The "No MFi accessory connected...", "Opened <protocols> on <name> (<model>)" and
+            // "USB rx[...] ... trigger sent=... failed=..." lines are not shown (still logged).
+            self?.status = (s.hasPrefix("No MFi accessory connected") || s.hasPrefix("Opened ") || s.hasPrefix("USB rx[")) ? "" : s
             GvLog.log("usb: " + s)
         }
         transport.onData = { [weak self] data in
@@ -184,13 +187,19 @@ final class ViewModel: ObservableObject {
             self.pipeline.feed(data)      // clean H.264 only: StreamDemux already removed DUML / wrapper bytes
         }
         // Complete DUML frames (any channel, wrapped or bare) for camera / GPS parsing.
+        transport.onModel = { [weak self] m in self?.gogglesModel = m }
         transport.onAux = { [weak self] data in
             guard let self = self else { return }
+            // Same as APK `h.k` -> `i.a` -> `h.q`: a model name found in the DUML bytes replaces the current one.
+            if let m = GogglesModel.fromBytes([UInt8](data)), m != self.gogglesModel {
+                self.gogglesModel = m
+                GvLog.log("usb: goggles model from DUML = \(m)")
+            }
             DumlProbe.scan(data, into: &self.duml)
         }
         // Link dropped: forget SPS/PPS and partial pictures so the next connection starts on a clean IDR.
         // The APK also clears its camera state here (h.o()).
-        transport.onReset = { [weak self] in self?.pipeline.reset(); self?.duml.camera = CameraState() }
+        transport.onReset = { [weak self] in self?.pipeline.reset(); self?.duml.camera = CameraState(); self?.gogglesModel = nil }
         transport.onDiag = { [weak self] in
             guard let self = self else { return }
             GvLog.log("video: " + self.pipeline.summary + " duml crc8=\(self.duml.crc8Ok) crc16=\(self.duml.crc16Ok) cand=\(self.duml.candidates)")
@@ -435,8 +444,10 @@ final class ViewModel: ObservableObject {
         let pos = duml.positions > 0 ? String(format: "%.7f,%.7f,%d", duml.lat, duml.lon, duml.positions) : ""
         cache.cam = cam; cache.gps = pos
 
+        // APK `MainActivity.I0`: "Source: " + detected model, or "DJI Goggles" when unknown.
+        let usbSource = "Source: " + (gogglesModel ?? GogglesModel.generic)
         let state: [String: Any] = [
-            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? "Source: DJI Goggles (USB)" : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : "Source: DJI Goggles (USB)")) : "Source: None",
+            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : "Source: None",
             "video": videoText(),
             "cam": cam,
             "land": landscape,
