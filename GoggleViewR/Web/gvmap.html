@@ -1247,6 +1247,9 @@ window.gvSplit=function(on){
   layout();
   [60,250,700].forEach(function(d){setTimeout(function(){layout();},d);});
 };
+// Native side calls this when the web view got a new size / became visible (portrait slot 1 pt -> real height):
+// re-run the layout from the real viewport and make Leaflet re-measure and reload tiles.
+window.gvRelayout=function(){try{layout();map.invalidateSize(true);}catch(e){}};
 window.gvOpenFs=function(){if(!fs){toggleFs();}};
 window.gvBack=function(){if(fs){toggleFs();}};
 ta.addEventListener('input',function(){S.t=Math.max(0,Math.min(75,parseInt(ta.value,10)||0));applyT();});

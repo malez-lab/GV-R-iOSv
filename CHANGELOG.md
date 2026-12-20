@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.38
+**Portrait map was black until fullscreen and back:** the map web view is 1 pt high and transparent while the map is off,
+and WebKit did not re-layout / repaint it when it grew (Map Overlay on, or video appearing). New `ViewModel.nudgeMap()`
+(layout pass + `resize` + `gvRelayout()` in `gvmap.html`, at 50 / 300 / 800 ms) runs whenever the map's size or visibility changes.
+
 ## 0.1.37
 **Goggles model in Stats > Live Link > Source** (APK `mod.goggleview.i`, `MainActivity.H0` / `I0`):
 - New `GogglesModel.swift`, a port of the APK model table (Goggles 3 / Integra / 2 / N3, FPV Goggles V1 / V2, FPV Racer,

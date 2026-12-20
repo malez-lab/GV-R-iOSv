@@ -342,6 +342,19 @@ final class ViewModel: ObservableObject {
         withTransaction(t) { arrowAtRest = false }
     }
 
+    /// The map web view is 1 pt high and transparent while the map is off (portrait slot), and WebKit does not always
+    /// re-layout / repaint it when it grows. Without this the portrait map stayed black until fullscreen and back.
+    /// Called when the map's size or visibility changes: layout pass + `gvRelayout()` in the page, a few times.
+    func nudgeMap() {
+        for d in [0.05, 0.3, 0.8] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                guard let m = self?.mapWeb else { return }
+                m.setNeedsLayout(); m.layoutIfNeeded()
+                m.evaluateJavaScript("window.dispatchEvent(new Event('resize'));window.gvRelayout&&window.gvRelayout()")
+            }
+        }
+    }
+
     /// The stage height changes when the head bar is hidden / shown. SwiftUI resizes the video view and the web views,
     /// but they do not always pick the new size up until the next rotation, so nudge them: a layout pass and a
     /// `resize` event for the pages (map box, radar, lower panel), now and once more shortly after.
@@ -769,6 +782,8 @@ struct ContentView: View {
                     .clipShape(RectShape(rect: mapClip))
                     .opacity(mapShown ? 1 : 0)
                     .allowsHitTesting(mapTouch)
+                    .onChange(of: mapShown) { _ in vm.nudgeMap() }
+                    .onChange(of: mapRect.size) { _ in vm.nudgeMap() }
 
                 if vfs {
                     // APK GvrFsBtn bar: top right of the video, 12 dp margin (+ the side bar of the 16:9 box in crop mode)
