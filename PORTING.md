@@ -4,7 +4,7 @@
 |---|---|---|
 | USB goggles video | `AccessoryTransport` (all MFi protocols, video-channel detection, retry) + `LiveviewTrigger` (APK `j` thread: wake-up packets) -> `H264Pipeline`. See `docs/USB-link.md` | v0.1.13: link comes up. v0.1.14: `StreamDemux` + access-unit assembly for the garbled/green picture - untested on hardware |
 | Camera / GPS text, DUML parse | DumlProbe (unchanged) | worked before |
-| **RTMP Scanner switch, rescan, port, locked IP** | `RtmpClient.swift` (subnet scan, RTMP publish to `rtmp://host:port/view`, onGvCam/onGvGps) | new, untested on hardware |
+| **RTMP Scanner switch, rescan, port, locked IP** | `RtmpClient.swift` (subnet scan, RTMP publish to `rtmp://host:port/view`, onGvCam/onGvGps) | new, untested on hardware; v0.1.50: message format checked against Android 0.3.6, see `docs/RTMP-to-Android.md` |
 | **Bitrate (kbps) + auto-lower on queue overflow** | `Transcoder.swift` (VideoToolbox decode -> re-encode) | new, untested |
 | **Map switch / Open / drone + phone position** | `MapPanel.swift` + `PhoneLocation.swift` (GVMap bridge for gvmap.html). v0.1.15: hidden when the switch is Off, 35 % box on the stage when On, state remembered | new, untested |
 | QR popup, Donate (QRIS), Check for updates, Save log | `GoggleViewRApp.swift` | new |

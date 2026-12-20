@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.50
+**Camera settings + GPS to the Android RTMP Server: checked against GoggleView Android 0.3.6, plus log lines.**
+The iOS RTMP Scanner already sent `onGvCam` (Resolution / ISO / Shutter) and `onGvGps` (drone position). Both message
+formats were checked against the 0.3.6 receiver (`RtmpIn.cam` / `Lens.camText` / `DumlProbe.remote`) and match, so the
+data format is unchanged. New:
+- Save log now shows `onGvCam sent: ...` (whenever the text changes), `onGvGps sent #n: ...`, and the `client stats`
+  line counts both messages.
+- After 8 s without data the log says why nothing is sent: `no camera settings yet` (goggles have not answered) or
+  `no drone GPS position yet`.
+- `tools/test_rtmp_cam_gps.py` (iOS bytes -> port of the Android receiver) and `docs/RTMP-to-Android.md`.
+Not tested on hardware (no iPhone / goggles / Android phone here).
+
+## 0.1.49
+**Exit button icon is thinner:** the white power symbol's stroke was reduced (ring 44 -> 22, bar 32 -> 22 in the 256 viewBox),
+so the arc and the bar have the same, lighter weight. Size, position, colours and the red pressed state are unchanged.
+`Web/rtmpc-panel.html` and `docs/exit-icon.svg` updated.
+
 ## 0.1.48
 **"<" in the fullscreen map leaves the fullscreen and goes back to the main menu, as before** (the 0.1.46 / 0.1.47 "Back only
 closes the popup" logic was removed). The replay popup closes together with it.

@@ -420,6 +420,10 @@ final class RtmpSession {
     private var camAt: TimeInterval = 0, gpsAt: TimeInterval = 0
     private var gpsLast = ""
     private var frames = 0, sent = 0
+    /// onGvCam / onGvGps bookkeeping (log lines only, nothing here changes what is sent).
+    private let startedAt = Date()
+    private var camSent = 0, gpsSent = 0, camLast = ""
+    private var camWarned = false, gpsWarned = false
 
     init(host: String, port: Int, owner: RtmpClient) { self.host = host; self.port = port; self.owner = owner }
 
@@ -716,7 +720,7 @@ final class RtmpSession {
                 owner.addStats(bytes: tag.count)
                 if Date().timeIntervalSince(lastStat) > 10 {
                     lastStat = Date()
-                    owner.log("client stats: \(frames) frames, \(sent / 1024) KiB sent to \(host)")
+                    owner.log("client stats: \(frames) frames, \(sent / 1024) KiB sent to \(host), onGvCam x\(camSent), onGvGps x\(gpsSent)")
                 }
             }
         } catch {
@@ -726,20 +730,44 @@ final class RtmpSession {
         close("sender done")
     }
 
+    /// onGvCam: the three CAMERA SETTINGS lines ("Resolution: ..\nISO: ..\nShutter: ..") once a second.
+    /// The Android RTMP Server shows them in its own CAMERA SETTINGS box while they are fresh (< 5 s).
     private func sendCam() throws {
         guard Date().timeIntervalSince1970 - camAt >= 1 else { return }
         camAt = Date().timeIntervalSince1970
         let t = owner.camText()
-        if !t.isEmpty { try sendMsg(csid: 5, type: 18, sid: streamId, ts: 0, data: Amf().str("onGvCam").str(t).b) }
+        if t.isEmpty {
+            if !camWarned && Date().timeIntervalSince(startedAt) > 8 {
+                camWarned = true
+                owner.log("no camera settings yet (goggles have not answered the camera requests), onGvCam not sent")
+            }
+            return
+        }
+        try sendMsg(csid: 5, type: 18, sid: streamId, ts: 0, data: Amf().str("onGvCam").str(t).b)
+        camSent += 1
+        if t != camLast {
+            camLast = t
+            owner.log("onGvCam sent: " + t.replacingOccurrences(of: "\n", with: " | "))
+        }
     }
 
+    /// onGvGps: "lat,lon,count" of the drone position from the goggles, whenever it changes (max 4 per second).
     private func sendGps() throws {
         guard Date().timeIntervalSince1970 - gpsAt >= 0.25 else { return }
         gpsAt = Date().timeIntervalSince1970
         let t = owner.gpsText()
-        if !t.isEmpty && t != gpsLast {
+        if t.isEmpty {
+            if !gpsWarned && Date().timeIntervalSince(startedAt) > 8 {
+                gpsWarned = true
+                owner.log("no drone GPS position yet, onGvGps not sent")
+            }
+            return
+        }
+        if t != gpsLast {
             gpsLast = t
             try sendMsg(csid: 5, type: 18, sid: streamId, ts: 0, data: Amf().str("onGvGps").str(t).b)
+            gpsSent += 1
+            if gpsSent == 1 || gpsSent % 200 == 0 { owner.log("onGvGps sent #\(gpsSent): " + t) }
         }
     }
 
