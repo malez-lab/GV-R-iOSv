@@ -688,11 +688,13 @@ body.fs #dtap{display:none!important}
 #sl{position:absolute;z-index:1000;box-sizing:border-box;height:30px;background:rgba(0,0,0,.65);border:1px solid #FFA500;border-radius:4px;display:flex;align-items:center;padding:0 8px;color:#fff;font-size:12px}
 #sl input{flex:1;min-width:0;margin:0 8px;height:24px;touch-action:none;accent-color:#FFA500}
 #sl span{white-space:nowrap}
-#bBar{display:none;position:absolute;z-index:1001;left:50%;bottom:12px;transform:translateX(-50%);gap:28px}
+/* centred in the space left of the 44px "<" button (right:10 + 44 + 10 = 64) so the two never collide, also on small phones */
+#bBar{display:none;position:absolute;z-index:1001;left:10px;right:64px;bottom:14px;justify-content:center;gap:28px}
 body.fs #bBar{display:flex}
 #bSave,#bDisc{padding:9px 18px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
 #bDisc{color:#ff6b6b;border-color:#ff6b6b;margin-left:40px}
 @media (max-width:420px){#bBar{gap:10px}#bDisc{margin-left:14px}}
+@media (max-width:350px){#bBar{gap:6px}#bSave,#bDisc{padding:9px 10px;font-size:13px;letter-spacing:.5px}#bDisc{margin-left:6px}}
 #bDisc.off{color:#777;border-color:#555;opacity:.6;pointer-events:none}
 #dlg{display:none;position:absolute;z-index:2000;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center}
 #dlgp{background:#222;border:1px solid #FFA500;border-radius:6px;padding:18px;max-width:80%;color:#fff;text-align:center;font-size:15px}
@@ -717,11 +719,10 @@ body.fs #box{border-radius:0;left:0!important;top:0!important;width:100%!importa
 body.split #grip,body.split #bTr,body.split #sl{display:none!important}
 body.split #box{border-radius:0}
 #bBack{display:none}
-/* fullscreen-map "<": same 44x44 box as the arrow / track / phone-GPS buttons (body.fs .btn).
-   Portrait: next in that right-hand column. Landscape: bottom-right corner. */
+/* fullscreen-map "<": same 44x44 box as the arrow / track / phone-GPS buttons (body.fs .btn),
+   bottom-right corner in portrait and landscape. */
 #bBk{display:none}
-body.fs #bBk{display:block;top:172px}
-@media (orientation:landscape){body.fs #bBk{top:auto;bottom:10px}}
+body.fs #bBk{display:block;top:auto;bottom:10px}
 body.fs #bBack{display:none!important}
 #bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bBk.pr,#bRep.pr,#bTr.pr,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bBk:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
 #bDisc.off.pr,#bDisc.off:active{background:rgba(0,0,0,.75)}

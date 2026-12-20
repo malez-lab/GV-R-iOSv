@@ -346,6 +346,25 @@ struct QrView: UIViewRepresentable {
 /// over the video, then the scrolling lower panel. The map (gvmap.html) floats
 /// over the stage; "split" gives it its own band above the lower panel and
 /// "open" makes it fullscreen.
+/// "Waiting for Video Feed..." with the dots running every 400 ms (same look as `#wfeed` in rtmpc-panel.html:
+/// 20 px, bold, white, centred). Shown in WebRTC mode while there is no video.
+struct WaitingFeedView: View {
+    var body: some View {
+        TimelineView(.periodic(from: Date(), by: 0.4)) { ctx in
+            let n = Int(ctx.date.timeIntervalSinceReferenceDate / 0.4) % 4
+            HStack(spacing: 0) {
+                Text("Waiting for Video Feed")
+                Text(String(repeating: ".", count: n)).frame(width: 26, alignment: .leading)
+            }
+            .font(.system(size: 20, weight: .bold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 struct ContentView: View {
     @StateObject private var vm = ViewModel()
 
@@ -362,6 +381,10 @@ struct ContentView: View {
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
             // right 35% of the video stage (portrait: only while a video feed exists).
             let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && (land || vm.hasVideo))
+            // Landscape + map box on: the video is split with the map - it lives in the left 65 % and is
+            // centred there, instead of being centred on the whole stage with the map covering its right part.
+            let splitVideo = land && mapShown && !vm.mapFs
+            let videoW: CGFloat = splitVideo ? w * 0.65 : w
             let mapRect: CGRect = vm.mapFs
                 ? CGRect(x: 0, y: 0, width: w, height: h)
                 : CGRect(x: w * 0.65, y: headH, width: w * 0.35, height: max(stageShown, 1))
@@ -376,8 +399,12 @@ struct ContentView: View {
                         WebPanel(vm: vm, mode: "radar")
                             .opacity(vm.hasVideo ? 0 : 1)
                             .allowsHitTesting(false)
+                        // WebRTC mode: the radar page draws nothing, the APK shows this text natively.
+                        if vm.wmode && !vm.hasVideo { WaitingFeedView() }
                     }
-                    .frame(height: stageShown).clipped()
+                    .frame(width: videoW, height: stageShown).clipped()
+                    .frame(width: w, height: stageShown, alignment: .leading)
+                    .contentShape(Rectangle())
                     .onTapGesture(count: 2) { vm.toggleVideoFs() }
                     .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in vm.pokeArrow() })
 

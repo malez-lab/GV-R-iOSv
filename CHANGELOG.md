@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.21
+- Fullscreen map: the `<` button is at the bottom-right corner in portrait too (same 44x44 box). SAVE MAP / DISCARD are
+  centred in the space left of it, so they move a little to the side; below 350 pt wide (iPhone SE class) they shrink a bit.
+  Checked at 375x667 (iPhone 7), 320x568 and 667x375: no overlap.
+- WebRTC mode: while there is no video the stage shows "Waiting for Video Feed" with running dots (native `WaitingFeedView`).
+  The radar page draws nothing in WebRTC mode (its own `#wfeed` is permanently hidden, same in APK 0.1.13), the text comes
+  from the native side in the APK (strings `Waiting for Video Feed` / `...` in its dex).
+- Landscape with the map box on: the video is now laid out in the left 65 % and centred there; before it was centred on the
+  whole stage and its right part sat under the map box.
+
 ## 0.1.20
 - Fullscreen map: the `<` button is now a real 44x44 button, the same box as the arrow / track / phone-GPS buttons, and no
   longer part of the SAVE MAP / DISCARD bar. Portrait: next in the right-hand button column (below the phone-GPS button).
