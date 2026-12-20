@@ -20,6 +20,8 @@ struct AlertInfo: Identifiable {
     let id = UUID()
     let title: String, message: String
     var url: URL?
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 }
 
 /// Thread-safe text cache read by the RTMP sender thread.
@@ -32,12 +34,54 @@ private final class TextCache {
 
 /// Fullscreen video asks for landscape (APK: SCREEN_ORIENTATION_SENSOR_LANDSCAPE), leaving frees it again.
 /// Needs iOS 16+ (requestGeometryUpdate); on iOS 15 the video still goes fullscreen, rotate the phone by hand.
+/// Orientation control. The mask is what `GvAppDelegate` reports to UIKit, so while the video is fullscreen the phone
+/// can only be landscape, also on iOS 15 (where `requestGeometryUpdate` does not exist) and when it is held upright.
+/// APK `GvrDbl.toggle`: fullscreen -> `setRequestedOrientation(6)` (sensor landscape); `GvrFsBtn.ori()`: lock -> 14 (locked
+/// to the current orientation); leaving fullscreen -> -1 (unspecified).
 enum GvOrientation {
-    static func request(landscape: Bool) {
-        guard #available(iOS 16.0, *) else { return }
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
-        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .allButUpsideDown
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    static var mask: UIInterfaceOrientationMask = .allButUpsideDown
+
+    private static var scene: UIWindowScene? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    }
+
+    /// `fullscreen` false = free again; true = landscape only, or (lock) only the landscape side it is in right now.
+    static func update(fullscreen: Bool, lock: Bool) {
+        var target: UIInterfaceOrientation = .portrait
+        if !fullscreen {
+            mask = .allButUpsideDown
+        } else {
+            let cur = scene?.interfaceOrientation ?? .portrait
+            if lock && cur.isLandscape {
+                mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(cur.rawValue))
+                target = cur
+            } else {
+                mask = .landscape
+                // device landscapeLeft (home button on the right) is interface landscapeRight
+                target = UIDevice.current.orientation == .landscapeRight ? .landscapeLeft : .landscapeRight
+            }
+        }
+        if #available(iOS 16.0, *) {
+            scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        } else {
+            let cur = scene?.interfaceOrientation ?? .portrait
+            if !mask.contains(UIInterfaceOrientationMask(rawValue: 1 << UInt(cur.rawValue))) {      // only turn when the current side is not allowed
+                UIDevice.current.setValue(target.rawValue, forKey: "orientation")
+            }
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
+    static var safeInsets: UIEdgeInsets {
+        scene?.windows.first(where: { $0.isKeyWindow })?.safeAreaInsets ?? .zero
+    }
+}
+
+final class GvAppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        GvOrientation.mask
     }
 }
 
@@ -49,6 +93,14 @@ final class ViewModel: ObservableObject {
     @Published var arrowState = 0           // chevron that brings the hidden head bar back (APK GvrArrow.state): 0 gone, 1 sliding in / holding, 2 sliding out
     @Published var arrowAtRest = false      // false = parked above the screen edge and transparent, true = in place (APK translationY / alpha)
     @Published var landscape = false
+    // fullscreen video buttons (APK GvrFsBtn / GvrFsIcon / a.a.mode)
+    @Published var fsCrop = 0               // APK a.a.mode: 0 = whole picture, 1 = 4:3 filled to 16:9, 2 = 16:9 forced + 4/3 zoom
+    @Published var fsLock = false           // APK GvrFsBtn.lock: orientation locked to the current landscape side
+    @Published var fsBar = false            // the two-button bar is shown (hides 3 s after the last button press)
+    var videoSize = CGSize.zero             // APK a.a.a / b: size of the live picture
+    private var barWork: DispatchWorkItem?
+    private var cropTaps = 0
+    private var cropTapT = Date.distantPast
     @Published var hasVideo = false
     @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split") {
         didSet { ClipRecorder.shared.active = mapSplit || mapFs }     // 28 s clip is recorded while the map is on
@@ -143,7 +195,7 @@ final class ViewModel: ObservableObject {
             guard let self = self else { return }
             GvLog.log("video: " + self.pipeline.summary + " duml crc8=\(self.duml.crc8Ok) crc16=\(self.duml.crc16Ok) cand=\(self.duml.candidates)")
         }
-        pipeline.onSize = { [weak self] w, h in self?.size = "\(w)x\(h)" }
+        pipeline.onSize = { [weak self] w, h in self?.size = "\(w)x\(h)"; self?.videoSize = CGSize(width: w, height: h) }
         // SAVE MAP also saves the last 28 s of video (APK GvRec): every picture goes to the recorder while the map is on.
         pipeline.onPicture = { sb, key in ClipRecorder.shared.feed(sb, key: key) }
         ClipRecorder.shared.onMessage = { [weak self] m in self?.showToast(m) }
@@ -194,7 +246,53 @@ final class ViewModel: ObservableObject {
         guard videoFs != on else { return }
         videoFs = on
         hideArrowNow()
-        GvOrientation.request(landscape: on)      // like the APK: fullscreen video turns the phone to landscape
+        if on {
+            fsBar = true; armFsBar()
+        } else {                                  // APK GvrFsBtn.show(false): bar hidden, crop and lock reset
+            barWork?.cancel(); fsBar = false; fsCrop = 0; fsLock = false; cropTaps = 0
+        }
+        GvOrientation.update(fullscreen: on, lock: fsLock)   // like the APK: fullscreen video = landscape only
+    }
+
+    /// APK `GvrFsBtn.arm`: the bar hides 3 s after the last press.
+    func armFsBar() {
+        barWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.fsBar = false }
+        barWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0, execute: w)
+    }
+
+    /// APK `GvrFsBtn.poke`: a touch while the bar is hidden brings it back.
+    func pokeFsBar() {
+        guard videoFs, !fsBar else { return }
+        fsBar = true
+        armFsBar()
+    }
+
+    /// APK `GvrFsBtn.crop` ("4:3 to 16:9" button).
+    func tapCrop() {
+        armFsBar()
+        if fsCrop != 0 { fsCrop = 0; cropTaps = 0; return }
+        // APK a.a.kind(): 1 when the picture is wider than 14:9, i.e. it already is 16:9
+        let wide = videoSize.width * 9 > videoSize.height * 14
+        if !wide { fsCrop = 1; cropTaps = 0; return }
+        let now = Date()
+        if now.timeIntervalSince(cropTapT) > 2 { cropTaps = 0 }
+        cropTapT = now
+        cropTaps += 1
+        if cropTaps >= 3 {
+            cropTaps = 0
+            alertInfo = AlertInfo(title: "Warning",
+                                  message: "Live feed already in 16:9 ratio, turn off the Camera View Recording\nSettings > Camera > Advanced Camera Settings",
+                                  actionTitle: "FORCE IT", action: { [weak self] in self?.fsCrop = 2 })
+        }
+    }
+
+    /// APK `GvrFsBtn` lock icon.
+    func tapLock() {
+        armFsBar()
+        fsLock.toggle()
+        GvOrientation.update(fullscreen: videoFs, lock: fsLock)
     }
 
     /// APK `GvrArrow.show`: landscape + head bar hidden -> the down chevron slides in from the top edge
@@ -375,14 +473,19 @@ final class DisplayView: UIView {
 
 struct VideoView: UIViewRepresentable {
     let pipeline: H264Pipeline
+    var fill = false        // APK a.a.mode != 0: the picture covers the 16:9 box (edges cropped)
     func makeUIView(context: Context) -> DisplayView {
         let v = DisplayView()
+        v.clipsToBounds = true
         v.backgroundColor = .black
         v.displayLayer.videoGravity = .resizeAspect
         pipeline.layer = v.displayLayer
         return v
     }
-    func updateUIView(_ uiView: DisplayView, context: Context) { uiView.setNeedsLayout() }
+    func updateUIView(_ uiView: DisplayView, context: Context) {
+        uiView.displayLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        uiView.setNeedsLayout()
+    }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
@@ -489,11 +592,13 @@ struct ArrowDownShape: View {
 /// never takes over a touch (it only watches), so it also sees drags over the web views and the video.
 final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private let onDrag: () -> Void
+    private let onTouch: (() -> Void)?
     private var start = CGPoint.zero
     private var armed = false
 
-    init(onDrag: @escaping () -> Void) {
+    init(onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil) {
         self.onDrag = onDrag
+        self.onTouch = onTouch
         super.init(target: nil, action: nil)
         cancelsTouchesInView = false
         delaysTouchesBegan = false
@@ -502,6 +607,7 @@ final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?()
         if let t = touches.first { start = t.location(in: nil); armed = true }
     }
 
@@ -523,7 +629,7 @@ final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 enum GvTouchWatch {
     private static var installed = false
 
-    static func install(_ onDrag: @escaping () -> Void) {
+    static func install(_ onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil) {
         guard !installed else { return }
         DispatchQueue.main.async {
             let win = UIApplication.shared.connectedScenes
@@ -531,7 +637,7 @@ enum GvTouchWatch {
                 .flatMap { $0.windows }
                 .first { $0.isKeyWindow }
             guard let w = win else { return }
-            w.addGestureRecognizer(GvTouchWatcher(onDrag: onDrag))
+            w.addGestureRecognizer(GvTouchWatcher(onDrag: onDrag, onTouch: onTouch))
             installed = true
         }
     }
@@ -541,6 +647,43 @@ enum GvTouchWatch {
 struct RectShape: Shape {
     let rect: CGRect
     func path(in _: CGRect) -> Path { Path(rect) }
+}
+
+/// APK `GvrFsBtn` bar: pill "4:3 to 16:9" (13 sp bold white, 44 dp high) and the 44 dp round lock icon, 8 dp apart.
+/// Colours: idle 0xCCFF9800, active (crop on / locked) 0xFFE65100.
+struct FsBar: View {
+    @ObservedObject var vm: ViewModel
+    private static let idle = Color(red: 1.0, green: 0x98 / 255.0, blue: 0, opacity: 0xCC / 255.0)
+    private static let active = Color(red: 0xE6 / 255.0, green: 0x51 / 255.0, blue: 0)
+
+    private func icon(_ on: Bool) -> UIImage? {
+        Bundle.main.path(forResource: on ? "lock_on" : "lock_off", ofType: "png", inDirectory: "Web")
+            .flatMap { UIImage(contentsOfFile: $0) }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { vm.tapCrop() } label: {
+                Text("4:3 to 16:9")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(height: 44)
+                    .background(Capsule().fill(vm.fsCrop != 0 ? Self.active : Self.idle))
+            }
+            .buttonStyle(.plain)
+            Button { vm.tapLock() } label: {
+                Group {
+                    if let img = icon(vm.fsLock) { Image(uiImage: img).resizable().scaledToFit().padding(8) }
+                    else { Image(systemName: vm.fsLock ? "lock.fill" : "lock.open.fill").foregroundColor(.white) }
+                }
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(vm.fsLock ? Self.active : Self.idle))
+            }
+            .buttonStyle(.plain)
+        }
+    }
 }
 
 struct ContentView: View {
@@ -556,6 +699,9 @@ struct ContentView: View {
             let showHead = !vm.full && !(land && vm.headHidden) && !vfs
             let headH: CGFloat = showHead ? 100 : 0
             let stageShown: CGFloat = vfs ? h : (vm.full ? 0 : stageH)
+            let cropOn = vfs && vm.fsCrop != 0
+            let fsBw = min(w, h * 16 / 9)
+            let fsBox = CGSize(width: fsBw, height: fsBw * 9 / 16)
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
             // right 35% of the video stage (portrait: only while a video feed exists).
             let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
@@ -585,7 +731,11 @@ struct ContentView: View {
                         .frame(height: headH).clipped()
 
                     ZStack {
-                        VideoView(pipeline: vm.pipeline)
+                        // APK a.a.onMeasure: crop mode = a 16:9 box (as large as fits) filled by the picture, mode 2 zoomed 4/3
+                        VideoView(pipeline: vm.pipeline, fill: cropOn)
+                            .frame(width: cropOn ? fsBox.width : videoW, height: cropOn ? fsBox.height : stageShown)
+                            .scaleEffect(cropOn && vm.fsCrop == 2 ? 4.0 / 3.0 : 1)
+                            .clipped()
                         WebPanel(vm: vm, mode: "radar")
                             .opacity(vm.hasVideo ? 0 : 1)
                             .allowsHitTesting(false)
@@ -608,6 +758,18 @@ struct ContentView: View {
                     .clipShape(RectShape(rect: mapClip))
                     .opacity(mapShown ? 1 : 0)
                     .allowsHitTesting(mapTouch)
+
+                if vfs {
+                    // APK GvrFsBtn bar: top right of the video, 12 dp margin (+ the side bar of the 16:9 box in crop mode)
+                    let ins = GvOrientation.safeInsets
+                    let side = cropOn ? max(0, (w - h * 16 / 9) / 2) : 0
+                    FsBar(vm: vm)
+                        .padding(.top, 12 + ins.top)
+                        .padding(.trailing, 12 + max(ins.right, side))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .opacity(vm.fsBar ? 1 : 0)
+                        .allowsHitTesting(vm.fsBar)
+                }
 
                 if let t = vm.toast {
                     Text(t)
@@ -655,7 +817,7 @@ struct ContentView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
-            GvTouchWatch.install { [weak vm] in vm?.showArrow() }
+            GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() })
         }
         .sheet(item: $vm.sheet) { s in
             switch s {
@@ -666,6 +828,11 @@ struct ContentView: View {
             }
         }
         .alert(item: $vm.alertInfo) { a in
+            if let act = a.action {
+                return Alert(title: Text(a.title), message: Text(a.message),
+                             primaryButton: .default(Text(a.actionTitle ?? "OK")) { act() },
+                             secondaryButton: .cancel())
+            }
             if let u = a.url {
                 return Alert(title: Text(a.title), message: Text(a.message),
                              primaryButton: .default(Text("Open")) { UIApplication.shared.open(u) },
@@ -678,5 +845,6 @@ struct ContentView: View {
 
 @main
 struct GoggleViewRApp: App {
+    @UIApplicationDelegateAdaptor(GvAppDelegate.self) private var appDelegate
     var body: some Scene { WindowGroup { ContentView() } }
 }

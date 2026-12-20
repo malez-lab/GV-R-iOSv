@@ -26,10 +26,12 @@ USB goggles link (MFi, `LiveviewTrigger`, `StreamDemux`), Wi-Fi goggles receiver
 auto bitrate (`RtmpAuto`), WebRTC mode + signaling server, map overlay (`GvMap`, `PbfFs`, `PhoneLoc`), QR popup, donate,
 update check, save log, background keep-alive, double-tap fullscreen video, map back button.
 
+## Ported in 0.1.36
+`GvrFsBtn` / `GvrFsIcon`: fullscreen-video bar with the "4:3 to 16:9" crop toggle and the orientation lock.
+
 ## Missing, but can be ported (ordered by effort)
 | APK piece | What it does | iOS effort |
 |---|---|---|
-| `GvrFsBtn`, `GvrFsIcon` | In fullscreen video a bar (appears on touch, hides after 3 s) with **"4:3 to 16:9"** crop toggle and an orientation-lock icon | small: `videoGravity` fill + a SwiftUI overlay |
 | `RelNotes`, `GvrAbout`, `AboutBtn` | Release notes dialog (once per version), About screen | small: sheet with CHANGELOG |
 | `GvrCrash` | Uncaught-exception log + main-thread stall watchdog written to the log | small/medium: `NSSetUncaughtExceptionHandler`, signal handler, watchdog timer into `GvLog` |
 | `WifiPanel`, `WifiSet`, `WifiTune`, `WifiBoost`, `wifi-panel.html` | Wi-Fi receiver tuning dialog (expire, ACK interval, frame wait, buffer, boost) | small/medium: `WifiRx` already has the parameters, needs the `G.get/set/apply/stat/reset` bridge + sheet |

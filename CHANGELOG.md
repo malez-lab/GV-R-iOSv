@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.36
+**Fullscreen video is landscape only** (APK `GvrDbl.toggle`: `setRequestedOrientation(6)`):
+- Double-tap fullscreen used to stay in portrait, e.g. on iOS 15, where the old geometry request does not exist, and it
+  could rotate back when the phone was held upright. Now an app delegate reports a landscape-only orientation mask while
+  the video is fullscreen (iOS 16+: `requestGeometryUpdate`; iOS 15: the `orientation` key + `attemptRotationToDeviceOrientation`).
+  Leaving fullscreen frees all orientations again.
+
+**The two fullscreen-video buttons of the APK** (`GvrFsBtn`, `GvrFsIcon`, `a.a.mode`), top right of the video:
+- **4:3 to 16:9** (13 pt bold, orange pill): fills a 16:9 box with the picture, cropping the edges (`resizeAspectFill`).
+  Pressed again = whole picture. When the feed is already wide (over 14:9) three presses within 2 s show the APK's
+  warning ("Live feed already in 16:9 ratio, turn off the Camera View Recording ...") with **FORCE IT**, which adds a 4/3 zoom.
+- **Lock icon** (round, `lock_on.png` / `lock_off.png`): locks the phone to the landscape side it is in; again = both
+  landscape sides (APK orientation 14 / 6).
+- The bar shows when fullscreen starts, hides 3 s after the last press and comes back on any touch; colours as in the APK
+  (idle 0xCCFF9800, active 0xFFE65100). Leaving fullscreen resets crop and lock.
+
+**Radar:** the bright sweep line is gone, only the dim trailing glow is drawn.
+
 ## 0.1.35
 **Portrait: the map is no longer split with the video** (APK 0.1.13 `GvrStack.pre` / `GvMap.sync`, `rtmpc-panel.html` `#mapslot`):
 - With Map Overlay on in portrait, the video keeps the full width. The map is a full-width box right under the video,

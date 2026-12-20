@@ -493,7 +493,7 @@ document.getElementById('qbig').addEventListener('click',qrClose);
       } else {
         for(var j=0;j<120;j++){ var a0=sweep-j*0.0105; cx.fillStyle='rgba('+A+','+(0.30*(1-j/120))+')'; cx.beginPath(); cx.moveTo(c,c); cx.arc(c,c,R,a0-0.0115,a0); cx.closePath(); cx.fill(); }
       }
-      cx.strokeStyle='rgba(255,200,60,1)'; cx.lineWidth=9; cx.beginPath(); cx.moveTo(c,c); cx.lineTo(c+Math.cos(sweep)*R,c+Math.sin(sweep)*R); cx.stroke();
+      // (iOS: the bright sweep line is removed, only the dim trailing glow is drawn)
     }
     // found blips
     S.found.forEach(function(ip){
