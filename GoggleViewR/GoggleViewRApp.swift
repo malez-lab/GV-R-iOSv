@@ -5,12 +5,13 @@ import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 enum ActiveSheet: Identifiable {
-    case donate, qr(String), share(URL)
+    case donate, qr(String), share(URL), replay(URL)
     var id: String {
         switch self {
         case .donate: return "donate"
         case .qr(let s): return "qr:\(s)"
         case .share(let u): return "share:\(u.path)"
+        case .replay(let u): return "replay:\(u.path)"
         }
     }
 }
@@ -77,6 +78,41 @@ final class ViewModel: ObservableObject {
     let pipeline = H264Pipeline()
     weak var mapWeb: MapWebView?
 
+    // Portrait map slot (APK `GvrStack` / `GvMap.sync`): the map sits under the video, scrolls with the lower panel.
+    weak var lowerWeb: WKWebView?
+    @Published var lowerScrollY: CGFloat = 0
+    @Published var slotTop: CGFloat = 16        // top of the panel's #mapslot spacer inside the lower page (CSS px)
+    var mapSlotPts = 0
+    private var scrollObs: NSKeyValueObservation?
+
+    func attachLower(_ wv: WKWebView) {
+        lowerWeb = wv
+        scrollObs = wv.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+            let y = max(0, sv.contentOffset.y)
+            DispatchQueue.main.async { if self?.lowerScrollY != y { self?.lowerScrollY = y } }
+        }
+    }
+
+    /// Height (pt) of the spacer the lower panel keeps free for the map (APK `GvrStack.slot` -> `G.mapSlot()`).
+    func setMapSlot(_ n: Int) {
+        guard n != mapSlotPts else { return }
+        mapSlotPts = n
+        let js = "window.__setGS&&window.__setGS({mapSlot:\(n)});window.gvSlotUpd&&window.gvSlotUpd()"
+        for p in panels { p.v?.evaluateJavaScript(js) }
+        refreshSlotTop()
+    }
+
+    func refreshSlotTop() {
+        let js = "(function(){var e=document.getElementById('mapslot');if(!e||e.style.display==='none')return -1;return e.getBoundingClientRect().top+(window.pageYOffset||0);})()"
+        for d in [0.1, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                self?.lowerWeb?.evaluateJavaScript(js) { r, _ in
+                    if let t = (r as? NSNumber)?.doubleValue, t >= 0 { self?.slotTop = CGFloat(t) }
+                }
+            }
+        }
+    }
+
     private var panels = [WeakWeb]()
     private var lastBytes = 0
     private var lastTick = Date()
@@ -86,8 +122,8 @@ final class ViewModel: ObservableObject {
 
     init() {
         transport.onStatus = { [weak self] s in
-            // The "No MFi accessory connected. Plug the phone into the goggles." line is not shown (still logged).
-            self?.status = s.hasPrefix("No MFi accessory connected") ? "" : s
+            // The "No MFi accessory connected..." and "USB rx[...] ... trigger sent=... failed=..." lines are not shown (still logged).
+            self?.status = (s.hasPrefix("No MFi accessory connected") || s.hasPrefix("USB rx[")) ? "" : s
             GvLog.log("usb: " + s)
         }
         transport.onData = { [weak self] data in
@@ -311,7 +347,7 @@ final class ViewModel: ObservableObject {
             "info": RtmpClient.shared.info(),
             "portBtn": portBtn,
             "mapSplit": mapSplit,
-            "mapSlot": 0,
+            "mapSlot": mapSlotPts,
             "wmode": wmode,
             "wstate": WebRtcBroadcaster.shared.wstate,
             "wstat": WebRtcBroadcaster.shared.wstat,
@@ -325,7 +361,8 @@ final class ViewModel: ObservableObject {
         if tickCount % 4 == 0 {
             mapWeb?.evaluateJavaScript("window.gvSplit&&window.gvSplit(\(mapSplit))")
         }
-        if let m = mapWeb, let json = jsonString(["phone": PhoneLocation.shared.snapshot(), "pos": pos, "split": mapSplit]) {
+        if let m = mapWeb, let json = jsonString(["phone": PhoneLocation.shared.snapshot(), "pos": pos, "split": mapSplit,
+                                         "clip": ClipRecorder.shared.hasClip, "live": ClipRecorder.shared.isLive]) {
             m.evaluateJavaScript("window.__gvSet&&window.__gvSet(\(json))")
         }
     }
@@ -500,6 +537,12 @@ enum GvTouchWatch {
     }
 }
 
+/// A shape that is just a fixed rectangle in the parent's coordinate space (used to clip the stacked map).
+struct RectShape: Shape {
+    let rect: CGRect
+    func path(in _: CGRect) -> Path { Path(rect) }
+}
+
 struct ContentView: View {
     @StateObject private var vm = ViewModel()
 
@@ -520,9 +563,21 @@ struct ContentView: View {
             // centred there, instead of being centred on the whole stage with the map covering its right part.
             let splitVideo = land && mapShown && !vm.mapFs
             let videoW: CGFloat = splitVideo ? w * 0.65 : w
+            // Portrait + Map Overlay: like the APK (`GvrStack`) the map is NOT split with the video. It is a full-width box
+            // right under the video, min(video height, 30 % of the screen) high, inside the lower panel (which keeps a
+            // spacer of that height free) and it scrolls with that panel.
+            let stacked = !land && !vm.mapFs
+            let slotH: CGFloat = (stacked && mapShown) ? min(stageH, h * 0.3) : 0
+            let lowerTop = headH + stageShown
             let mapRect: CGRect = vm.mapFs
                 ? CGRect(x: 0, y: 0, width: w, height: h)
-                : CGRect(x: w * 0.65, y: headH, width: w * 0.35, height: max(stageShown, 1))
+                : (stacked
+                    ? CGRect(x: 0, y: lowerTop + vm.slotTop - vm.lowerScrollY, width: w, height: max(slotH, 1))
+                    : CGRect(x: w * 0.65, y: headH, width: w * 0.35, height: max(stageShown, 1)))
+            // the stacked map must never draw over the video / head bar when the panel is scrolled
+            let mapClip: CGRect = stacked ? CGRect(x: 0, y: lowerTop, width: w, height: max(h - lowerTop, 0))
+                                          : CGRect(x: 0, y: 0, width: w, height: h)
+            let mapTouch = mapShown && (!stacked || mapRect.maxY > lowerTop + 24)
 
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
@@ -550,8 +605,9 @@ struct ContentView: View {
                 MapPanel(vm: vm)
                     .frame(width: mapRect.width, height: mapRect.height)
                     .position(x: mapRect.midX, y: mapRect.midY)
+                    .clipShape(RectShape(rect: mapClip))
                     .opacity(mapShown ? 1 : 0)
-                    .allowsHitTesting(mapShown)
+                    .allowsHitTesting(mapTouch)
 
                 if let t = vm.toast {
                     Text(t)
@@ -582,7 +638,8 @@ struct ContentView: View {
                 }
             }
             .frame(width: w, height: h)
-            .onAppear { vm.landscape = land }
+            .onAppear { vm.landscape = land; vm.setMapSlot(Int(slotH)) }
+            .onChange(of: Int(slotH)) { vm.setMapSlot($0) }
             .onChange(of: land) { isLand in
                 vm.landscape = isLand
                 // Back to portrait cancels the hidden head bar (the up arrow has to be tapped again in landscape).
@@ -605,6 +662,7 @@ struct ContentView: View {
             case .donate: DonateView()
             case .qr(let t): QrView(text: t).background(Color.black.ignoresSafeArea())
             case .share(let u): ShareSheet(url: u)
+            case .replay(let u): ReplayView(url: u)
             }
         }
         .alert(item: $vm.alertInfo) { a in

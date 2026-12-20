@@ -29,8 +29,44 @@ final class ClipRecorder {
     private var ring = [Item]()
     private var ringBytes = 0
     private var sinceTrim = 0
-    private var clipURL: URL?
+    private var _clipURL: URL?
+    private var _pinned = false
+    private var _lastFeedAt = Date.distantPast
     private var kept = false
+
+    /// The clip's URL (thread safe). Only set once the MP4 is complete.
+    private var clipURL: URL? {
+        get { lock.lock(); defer { lock.unlock() }; return _clipURL }
+        set { lock.lock(); _clipURL = newValue; lock.unlock() }
+    }
+
+    /// APK `GvRec.has()`: a finished clip exists (the replay button needs this).
+    var hasClip: Bool {
+        guard let u = clipURL else { return false }
+        return FileManager.default.fileExists(atPath: u.path)
+    }
+
+    /// The clip for the replay popup, nil if there is none.
+    var currentURL: URL? { hasClip ? clipURL : nil }
+
+    /// APK `GvMapBridge.live()` = `GvRec.live() && !pin`: pictures arrived in the last 3 s and the map is not pinned
+    /// by SAVE MAP. The replay button is only shown while this is false (feed lost or map saved).
+    var isLive: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !_pinned && Date().timeIntervalSince(_lastFeedAt) < 3.0
+    }
+
+    /// APK `GvRec.unpin()` (DISCARD / `GVMap.unpin`).
+    func unpin() { lock.lock(); _pinned = false; lock.unlock() }
+
+    private init() {
+        // APK `purgeOnLaunch`: while a saved map exists its clip survives a restart. Pick the newest replay file again.
+        guard !(UserDefaults.standard.string(forKey: "gvmap_saved") ?? "").isEmpty,
+              let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let files = try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil) else { return }
+        _clipURL = files.filter { $0.lastPathComponent.hasPrefix("GoggleView_replay_") && $0.pathExtension == "mp4" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }.last
+    }
     /// Memory cap for the ring. A very high bitrate can make the clip a little shorter than 28 s.
     private let maxBytes = 80_000_000
 
@@ -51,6 +87,7 @@ final class ClipRecorder {
     // MARK: feed (H264Pipeline, one call per picture)
 
     func feed(_ sb: CMSampleBuffer, key: Bool) {
+        lock.lock(); _lastFeedAt = Date(); lock.unlock()
         guard active else { return }
         let pts = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sb))
         let n = CMSampleBufferGetTotalSampleSize(sb)
@@ -89,6 +126,7 @@ final class ClipRecorder {
 
     /// SAVE MAP.
     func onSaveMap() {
+        lock.lock(); _pinned = true; lock.unlock()      // APK `GvRec.onMap` ends with pin = true
         q.async { [self] in
             if kept, let u = clipURL, FileManager.default.fileExists(atPath: u.path) {
                 kept = false
@@ -102,13 +140,17 @@ final class ClipRecorder {
 
     /// DISCARD: the clip stays (APK `GvMap.unsave` -> `GvRec.keep`).
     func onUnsave() {
+        unpin()                                          // APK `GvMap.unsave` -> `GvRec.unpin()` then `keep()`
         q.async { [self] in kept = clipURL != nil }
     }
 
     // MARK: cut + MP4
 
     private func cutAndWrite() {
-        guard let newest = ring.last?.pts else { return }
+        guard let newest = ring.last?.pts else {
+            say("No video to save yet. The clip needs the goggles picture while the map is open.")
+            return
+        }
         // only the newest run with one format (SPS/PPS change = new stream)
         let lastFmt = CMSampleBufferGetFormatDescription(ring[ring.count - 1].sb)
         var lo = ring.count - 1
@@ -116,12 +158,12 @@ final class ClipRecorder {
               let f = CMSampleBufferGetFormatDescription(ring[lo - 1].sb),
               let l = lastFmt, CFEqual(f, l) { lo -= 1 }
         let keys = (lo..<ring.count).filter { ring[$0].key }
-        guard !keys.isEmpty else { return }
+        guard !keys.isEmpty else { say("No video to save yet (waiting for a keyframe)"); return }
         // first keyframe that makes the clip at most 28 s; if that leaves under 1 s, take the one before it
         var pick = keys.firstIndex(where: { newest - ring[$0].pts <= Self.windowSeconds }) ?? (keys.count - 1)
         if newest - ring[keys[pick]].pts < 1.0 && pick > 0 { pick -= 1 }
         let items = Array(ring[keys[pick]...])
-        guard items.count > 1 else { return }
+        guard items.count > 1 else { say("No video to save yet"); return }
         let seconds = Int((newest - items[0].pts).rounded())
         let url = Self.newURL()
         DispatchQueue.global(qos: .userInitiated).async { [self] in

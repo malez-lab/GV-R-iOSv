@@ -108,6 +108,7 @@ struct WebPanel: UIViewRepresentable {
             wv.loadFileURL(url, allowingReadAccessTo: page.deletingLastPathComponent())
         }
         vm.register(wv)
+        if mode == "lower" { vm.attachLower(wv) }
         return wv
     }
 

@@ -89,6 +89,11 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "unsave":
             UserDefaults.standard.removeObject(forKey: "gvmap_saved")
             ClipRecorder.shared.onUnsave()
+        case "unpin": ClipRecorder.shared.unpin()
+        case "replay":                                  // APK GVMap.replay -> GvRec.replay -> RepPop popup
+            if let u = ClipRecorder.shared.currentURL {
+                DispatchQueue.main.async { self.vm?.sheet = .replay(u) }
+            }
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
             let on = (a as? Bool) ?? false

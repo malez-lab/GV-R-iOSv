@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.1.35
+**Portrait: the map is no longer split with the video** (APK 0.1.13 `GvrStack.pre` / `GvMap.sync`, `rtmpc-panel.html` `#mapslot`):
+- With Map Overlay on in portrait, the video keeps the full width. The map is a full-width box right under the video,
+  `min(video height, 30 % of the screen height)` high (APK `slot`), placed in the lower panel, which now keeps a spacer
+  of that height free (`G.mapSlot()` was always 0 before).
+- The map scrolls with the lower panel (APK: `translationY = 10 dp - lower.scrollY`) and is clipped so it never draws over
+  the video or head bar. The map's top is aligned with the panel's real spacer position.
+- Landscape is unchanged (map = right 35 % of the stage, video in the left 65 %), as is the fullscreen map.
+- Untested on device: the exact top offset (APK 10 dp) is taken from the page's spacer instead.
+
+## 0.1.34
+**Rest of the APK's SAVE MAP behaviour** (APK 0.1.13 `GvMapBridge.live/hasClip/replay/unpin`, `GvRec.pin`):
+- After SAVE MAP the **replay button** (film icon, left side of the fullscreen map) appears while the map is saved, a clip
+  exists and the goggles picture is not live (APK: `hasClip() && savedMode && !live()`). It opens a replay popup
+  (`ReplayView`: plays the clip, Close, Export through the iOS share sheet). Before, the button could never show.
+- `live()` is now real: pictures arrived in the last 3 s and the map is not pinned by SAVE MAP (`GvRec.pin`).
+  DISCARD / `unpin` clear the pin, as in the APK.
+- If there is nothing to cut (map just opened, no keyframe yet) a message says so instead of silently doing nothing.
+- A saved map's clip is found again after a restart (APK `purgeOnLaunch` keeps `clip.mp4` while a map is saved).
+- Not ported: skipping the goggles' "no signal" picture in the clip (needs the Replay Before Loss detector,
+  `GvScene` + `rbl_ref.bin`), and replay seek / loss-time handling of the full APK popup.
+
+**Panel / status**
+- The status line `USB rx[...] video=... trigger sent=... failed=...` is no longer shown (still written to the log).
+- CAMERA SETTINGS shows `Resolutions: --`, `ISO: --`, `Shutter: --` until the goggles answer (panel only; the text sent
+  over RTMP is unchanged).
+
 ## 0.1.33
 **SAVE MAP also saves a 28 second clip**, like APK 0.1.13 (`GvMap.saveMap` -> `GvRec.onMap`, `GvRec.WINDOW_US` = 28 s):
 - While the Map Overlay switch is on, the last 28 s of the goggles video (USB or Wi-Fi) are kept (`ClipRecorder`).
