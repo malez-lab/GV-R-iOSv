@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.42
+**Exit button redesigned** (lower panel, `Web/rtmpc-panel.html`; icon in `docs/exit-icon.svg` / `.png`):
+- The round red icon is now a **rounded square** (same red power symbol, corner radius matches the About button).
+- The square is **32 x 32 pt, the same height as About** (About and Log now have a fixed 32 pt height too).
+- Exit is **pinned to the bottom-left corner** of the panel. About stays **centred** at the bottom; when the Log button
+  is shown, About and Log are centred together as a pair, Exit stays in the corner.
+
 ## 0.1.41
 **Exit button** (red power icon, left of About in the lower panel; icon in `docs/exit-icon.svg` / `.png`):
 - Closes the app (APK `RepPop.exitClean`). If the map is **not SAVED**, the GPS positions (goggles `DumlProbe` and phone
