@@ -694,6 +694,8 @@ body.fs #bBar{display:flex}
 #bSave,#bDisc{padding:9px 18px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
 #bDisc{color:#ff6b6b;border-color:#ff6b6b;margin-left:40px}
 @media (max-width:420px){#bBar{gap:10px}#bDisc{margin-left:14px}}
+/* landscape: nothing to dodge but the corner button - SAVE MAP / DISCARD go back to the exact centre */
+@media (orientation:landscape){#bBar{left:50%;right:auto;transform:translateX(-50%)}}
 @media (max-width:350px){#bBar{gap:6px}#bSave,#bDisc{padding:9px 10px;font-size:13px;letter-spacing:.5px}#bDisc{margin-left:6px}}
 #bDisc.off{color:#777;border-color:#555;opacity:.6;pointer-events:none}
 #dlg{display:none;position:absolute;z-index:2000;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center}

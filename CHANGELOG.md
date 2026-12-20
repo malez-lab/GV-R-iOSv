@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.23
+- WebRTC "Waiting for Video Feed..." now matches the APK (decompiled with apktool): native text, orange 0xFFFFA400, bold 28, centered, max 2 lines, 16 padding, black background and shadow; the three dots blink without shifting the text.
+
+## 0.1.22
+- Fullscreen live video (double-tap, landscape): the map box is hidden instead of being stretched to the full height.
+- Fullscreen map, landscape: SAVE MAP / DISCARD are back at the exact centre of the screen; the `<` button stays in the
+  bottom-right corner. Portrait is unchanged (buttons centred left of the `<`).
+- WebRTC waiting text is orange (the radar's rgb(255,164,0)) instead of white.
+
 ## 0.1.21
 - Fullscreen map: the `<` button is at the bottom-right corner in portrait too (same 44x44 box). SAVE MAP / DISCARD are
   centred in the space left of it, so they move a little to the side; below 350 pt wide (iPhone SE class) they shrink a bit.

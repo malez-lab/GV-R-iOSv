@@ -347,19 +347,28 @@ struct QrView: UIViewRepresentable {
 /// over the stage; "split" gives it its own band above the lower panel and
 /// "open" makes it fullscreen.
 /// "Waiting for Video Feed..." with the dots running every 400 ms (same look as `#wfeed` in rtmpc-panel.html:
-/// 20 px, bold, white, centred). Shown in WebRTC mode while there is no video.
+/// 20 px, bold, centred, in the radar's orange). Shown in WebRTC mode while there is no video.
 struct WaitingFeedView: View {
+    // Mirrors the APK's native TextView: "Waiting for Video Feed..." orange (0xFFFFA400),
+    // bold 28, centered, max 2 lines, 16 padding, black background + black shadow.
+    // The three dots blink (transparent, so the text never shifts) every 400 ms.
     var body: some View {
         TimelineView(.periodic(from: Date(), by: 0.4)) { ctx in
             let n = Int(ctx.date.timeIntervalSinceReferenceDate / 0.4) % 4
-            HStack(spacing: 0) {
-                Text("Waiting for Video Feed")
-                Text(String(repeating: ".", count: n)).frame(width: 26, alignment: .leading)
+            let org = Color(red: 1, green: 164.0 / 255.0, blue: 0)
+            let dots = Text(".").foregroundColor(org.opacity(n >= 1 ? 1 : 0))
+                + Text(".").foregroundColor(org.opacity(n >= 2 ? 1 : 0))
+                + Text(".").foregroundColor(org.opacity(n >= 3 ? 1 : 0))
+            ZStack {
+                Color.black
+                (Text("Waiting for Video Feed").foregroundColor(org) + dots)
+                    .font(.system(size: 28, weight: .bold))
+                    .shadow(color: .black, radius: 8)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.5)
+                    .padding(16)
             }
-            .font(.system(size: 20, weight: .bold))
-            .foregroundColor(.white)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .allowsHitTesting(false)
     }
@@ -380,7 +389,7 @@ struct ContentView: View {
             let stageShown: CGFloat = vfs ? h : (vm.full ? 0 : stageH)
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
             // right 35% of the video stage (portrait: only while a video feed exists).
-            let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && (land || vm.hasVideo))
+            let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
             // Landscape + map box on: the video is split with the map - it lives in the left 65 % and is
             // centred there, instead of being centred on the whole stage with the map covering its right part.
             let splitVideo = land && mapShown && !vm.mapFs
