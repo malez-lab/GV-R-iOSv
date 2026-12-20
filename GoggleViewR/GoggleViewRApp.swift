@@ -324,9 +324,14 @@ struct DonateView: View {
 struct QrView: UIViewRepresentable {
     let text: String
     func makeUIView(context: Context) -> WKWebView {
-        let wv = WKWebView(frame: .zero)
+        let cfg = WKWebViewConfiguration()
+        let ucc = WKUserContentController()
+        ucc.addUserScript(PressFX.script())
+        cfg.userContentController = ucc
+        let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
         wv.backgroundColor = .black
+        PressFX.lockZoom(wv)
         if let page = Bundle.main.url(forResource: "qr-popup", withExtension: "html", subdirectory: "Web"),
            var c = URLComponents(url: page, resolvingAgainstBaseURL: false) {
             c.queryItems = [URLQueryItem(name: "u", value: text)]

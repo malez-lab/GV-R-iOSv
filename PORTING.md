@@ -12,7 +12,8 @@
 | **WebRTC mode** (5-tap switch, address + QR, bitrate) | `WebRtcBroadcaster.swift`: HTTP+WebSocket server on :8080 serving `webrtc-viewer.html`, offer/answer/ice signaling like the APK, video via [stasel/WebRTC](https://github.com/stasel/WebRTC) SPM package | new, untested |
 | **Wi-Fi goggles receiver** (Goggles 3, auto-starts when the phone is on the goggles' 192.168.2.x Wi-Fi) | `WifiRx.swift` - port of `WifiRx`: session probe, ACK/NAK bitmap, fragment reassembly, ordered delivery into `H264Pipeline`. Format documented in `docs/GoggleView-WiFi-and-GPS-protocol.md` | new, untested on hardware |
 | **Double-tap video -> fullscreen video, back; arrow to restore the head bar** (APK 0.1.13 `GvrDbl`, `GvrArrow`) | `GoggleViewRApp.swift` (`videoFs`, `GvOrientation`) | v0.1.19, untested on device |
-| **`<` back button in the fullscreen map** (same row as SAVE MAP / DISCARD) | `Web/gvmap.html` (`#bBk`) + `MapPanel.swift` | v0.1.19, untested on device |
+| **`<` back button in the fullscreen map** (44x44 like the other map buttons; portrait: right column, landscape: bottom-right) | `Web/gvmap.html` (`#bBk`) + `MapPanel.swift` | v0.1.20, layout checked in headless Chromium, untested on iOS on device |
+| **No zoom in menu / About / QR; press highlight on all buttons** (Android WebView tap highlight) | `PressFX.swift`, `Panels.swift`, `Web/*.html` viewport | v0.1.20, untested on device |
 | Wi-Fi tuning panel (`wifi-panel.html`), clip recording/replay (Replay Before Loss), rbl download, feature menu, fullscreen 4:3->16:9 button, release notes/about, crash log | not ported - see `docs/APK-GAP-0.1.13.md` | missing |
 
 
@@ -22,3 +23,4 @@
 - Wi-Fi tuning uses the APK defaults (expire 250 ms, ACK every 10 ms, frame wait 60 ms).
 - Everything marked "untested" was written without a compiler or the hardware: expect to fix a few build errors on the first
   GitHub Actions run, then verify each switch on the goggles.
+

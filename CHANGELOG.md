@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.20
+- Fullscreen map: the `<` button is now a real 44x44 button, the same box as the arrow / track / phone-GPS buttons, and no
+  longer part of the SAVE MAP / DISCARD bar. Portrait: next in the right-hand button column (below the phone-GPS button).
+  Landscape: bottom-right corner. It also gets the pressed highlight now (`bBk` was missing from the press list).
+- Menu, About and QR pages: pinch zoom and double-tap zoom are off (viewport `user-scalable=no`, `touch-action`, native
+  pinch recogniser disabled, `gesture*` events cancelled).
+- Press highlight on every button like the APK (Android WebView flashes `rgba(51,181,229,.4)` on tappable elements): new
+  `PressFX.swift` user script records every element that gets a `click` listener and tints the pressed one while the finger is
+  down (iOS shows nothing for click-listener `div`s and ignores `:active` without a touch listener). Disabled buttons
+  (`.dis` / `.off`) stay unlit, as in the APK.
+
 ## 0.1.19
 - Map: fullscreen map has a `<` button in the same row as SAVE MAP / DISCARD. It leaves the fullscreen map and goes back
   to the main menu (also when the map was opened from the fullscreen video).

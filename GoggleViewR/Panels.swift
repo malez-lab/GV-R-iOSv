@@ -80,6 +80,7 @@ struct WebPanel: UIViewRepresentable {
         let ucc = WKUserContentController()
         ucc.addUserScript(WKUserScript(source: GShim.js, injectionTime: .atDocumentStart,
                                        forMainFrameOnly: true))
+        ucc.addUserScript(PressFX.script())
         ucc.add(GHandler(vm), name: "G")
         cfg.userContentController = ucc
 
@@ -91,6 +92,7 @@ struct WebPanel: UIViewRepresentable {
         wv.scrollView.showsVerticalScrollIndicator = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         wv.scrollView.isScrollEnabled = (mode == "lower")
+        PressFX.lockZoom(wv)
 
         if let page = Bundle.main.url(forResource: "rtmpc-panel", withExtension: "html",
                                       subdirectory: "Web"),
