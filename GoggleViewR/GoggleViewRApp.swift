@@ -5,13 +5,12 @@ import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 enum ActiveSheet: Identifiable {
-    case donate, qr(String), share(URL), replay(URL)
+    case donate, qr(String), share(URL)
     var id: String {
         switch self {
         case .donate: return "donate"
         case .qr(let s): return "qr:\(s)"
         case .share(let u): return "share:\(u.path)"
-        case .replay(let u): return "replay:\(u.path)"
         }
     }
 }
@@ -112,6 +111,8 @@ final class ViewModel: ObservableObject {
     @Published var portBtn = false
     @Published var wmode = UserDefaults.standard.bool(forKey: "wmode")
     @Published var sheet: ActiveSheet?
+    /// Replay popup (APK `RepPop`): a floating box over the app, not a sheet. nil = closed.
+    @Published var replayURL: URL?
     @Published var alertInfo: AlertInfo?
 
     // link state
@@ -797,6 +798,13 @@ struct ContentView: View {
                         .allowsHitTesting(vm.fsBar)
                 }
 
+                if let u = vm.replayURL {
+                    ReplayPopup(url: u, bounds: geo.size,
+                                onClose: { vm.replayURL = nil },
+                                onExport: { vm.sheet = .share($0) })
+                        .id(u.path)
+                }
+
                 if let t = vm.toast {
                     Text(t)
                         .font(.system(size: 13))
@@ -850,7 +858,6 @@ struct ContentView: View {
             case .donate: DonateView()
             case .qr(let t): QrView(text: t).background(Color.black.ignoresSafeArea())
             case .share(let u): ShareSheet(url: u)
-            case .replay(let u): ReplayView(url: u)
             }
         }
         .alert(item: $vm.alertInfo) { a in

@@ -92,28 +92,44 @@ final class WebRtcBroadcaster: NSObject {
             self.capturer = RTCVideoCapturer(delegate: src)
             self.track = Self.factory.videoTrack(with: src, trackId: "gv-video")
             self.decoder.onFrame = { [weak self] pb in self?.emit(pb) }
-            do {
-                let l = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: Self.httpPort)!)
-                l.stateUpdateHandler = { [weak self] st in
-                    guard let self = self else { return }
-                    switch st {
-                    case .ready:
-                        let ip = RtmpClient.localIPv4()
-                        self.sync { self._state = "on:\(ip.isEmpty ? "127.0.0.1" : ip):\(Self.httpPort)"; self.running = true }
-                        self.log("WebRTC: http://\(ip):\(Self.httpPort)")
-                    case .failed(let e):
+            self.openListener(attempt: 0)
+        }
+    }
+
+    /// Opens the HTTP / WebSocket listener. After a stop the old socket can still hold port 8080 for a moment
+    /// (`NWListener.cancel()` is asynchronous, open viewer connections linger), so "address in use" is retried
+    /// for ~4 s instead of failing, and the port is opened with address reuse. Touched only on `q`.
+    private func openListener(attempt: Int) {
+        guard sync({ _state }) == "busy" else { return }          // switched off again while retrying
+        do {
+            let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
+            let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: Self.httpPort)!)
+            l.stateUpdateHandler = { [weak self, weak l] st in
+                guard let self = self, let l = l, self.listener === l else { return }
+                switch st {
+                case .ready:
+                    let ip = RtmpClient.localIPv4()
+                    self.sync { self._state = "on:\(ip.isEmpty ? "127.0.0.1" : ip):\(Self.httpPort)"; self.running = true }
+                    self.log("WebRTC: http://\(ip):\(Self.httpPort)")
+                case .failed(let e):
+                    l.cancel(); self.listener = nil
+                    if attempt < 10, case .posix(let code) = e, code == .EADDRINUSE {
+                        self.log("WebRTC: port \(Self.httpPort) still busy, retrying (\(attempt + 1))")
+                        self.q.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.openListener(attempt: attempt + 1) }
+                    } else {
                         self.log("WebRTC failed: \(e)")
                         self.teardown()
-                    default: break
                     }
+                default: break
                 }
-                l.newConnectionHandler = { [weak self] c in self?.accept(c) }
-                self.listener = l
-                l.start(queue: self.q)
-            } catch {
-                self.log("WebRTC failed: \(error)")
-                self.teardown()
             }
+            l.newConnectionHandler = { [weak self] c in self?.accept(c) }
+            listener = l
+            l.start(queue: q)
+        } catch {
+            log("WebRTC failed: \(error)")
+            teardown()
         }
     }
 

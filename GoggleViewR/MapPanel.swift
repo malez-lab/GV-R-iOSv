@@ -92,7 +92,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "unpin": ClipRecorder.shared.unpin()
         case "replay":                                  // APK GVMap.replay -> GvRec.replay -> RepPop popup
             if let u = ClipRecorder.shared.currentURL {
-                DispatchQueue.main.async { self.vm?.sheet = .replay(u) }
+                DispatchQueue.main.async { self.vm?.replayURL = u }
             }
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":

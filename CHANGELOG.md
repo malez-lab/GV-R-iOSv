@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.40
+**Replay popup looks like the APK's** (`RepPop.make`), no longer the iOS system player in a full-screen sheet:
+- A floating box with an orange border over the app: header `REPLAY BEFORE LOSS` + close cross, the picture, and a bottom
+  bar with play / pause, an orange seek bar, `m:ss / m:ss` and an export button (iOS share sheet; the APK saves to Downloads).
+- Drag it by the header, resize it with the corner handle; position and size are remembered between openings (APK `lastX/Y/W/H`).
+- Tap the picture = play / pause; when the clip ended it shows `Tap to replay`.
+- Box proportions, header text size and colours are read from the APK's code but not measured against a real device.
+
+## 0.1.39
+**WebRTC could not be turned on again after turning it off** (log: `WebRTC failed: ... Address already in use`):
+`NWListener.cancel()` frees port 8080 asynchronously and the listener had no address reuse, so starting right after a stop
+lost the race and gave up. The port is now opened with `allowLocalEndpointReuse` and "address in use" is retried every
+0.4 s (up to 10 times) while the switch stays in its busy state; switching off during the retries cancels them.
+
 ## 0.1.38
 **Portrait map was black until fullscreen and back:** the map web view is 1 pt high and transparent while the map is off,
 and WebKit did not re-layout / repaint it when it grew (Map Overlay on, or video appearing). New `ViewModel.nudgeMap()`
