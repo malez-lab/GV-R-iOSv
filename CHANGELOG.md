@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.48
+**"<" in the fullscreen map leaves the fullscreen and goes back to the main menu, as before** (the 0.1.46 / 0.1.47 "Back only
+closes the popup" logic was removed). The replay popup closes together with it.
+**The replay popup only exists in the fullscreen map:** it cannot be opened outside it, and it closes whenever the map leaves
+fullscreen, by any route (`<`, Map Overlay switched off, ...).
+
+## 0.1.47
+**"<" in the fullscreen map with the replay popup open closed the popup AND went to the main menu** (0.1.46 did not fix it).
+The page-side check was not enough, so the app now guards it itself: when the map reports "left fullscreen" while the replay
+popup is open, only the popup is closed, the page is put back into fullscreen and the app state is not changed. The page also
+writes `back: replayOpen=...` to the log, in case it still misbehaves.
+
 ## 0.1.46
 **Back in the fullscreen map while the replay popup is open** closes only the popup. Before, the same tap also left the
 fullscreen map and went to the main menu. Now the first Back closes the popup, the second Back leaves the map.

@@ -105,7 +105,10 @@ final class ViewModel: ObservableObject {
         didSet { ClipRecorder.shared.active = mapSplit || mapFs }     // 28 s clip is recorded while the map is on
     }
     @Published var mapFs = false {
-        didSet { ClipRecorder.shared.active = mapSplit || mapFs }
+        didSet {
+            ClipRecorder.shared.active = mapSplit || mapFs
+            if !mapFs { ReplayPopup.closeAll() }          // the replay popup only lives in the fullscreen map
+        }
     }
     @Published var toast: String?
     @Published var portBtn = false
@@ -220,9 +223,6 @@ final class ViewModel: ObservableObject {
         pipeline.onNal = { type, nal in
             RtmpClient.shared.feed(type: type, nal: nal)
             WebRtcBroadcaster.shared.feed(type: type, nal: nal)
-        }
-        ReplayPopup.onVisibility = { [weak self] on in
-            self?.mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({replay:\(on)})")
         }
         WebRtcBroadcaster.shared.parameterSets = { [weak self] in self?.pipeline.parameterSets() ?? (nil, nil) }
         let c = cache

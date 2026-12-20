@@ -197,8 +197,6 @@ final class ReplayPopup: NSObject {
     private static var current: ReplayPopup?
     private static var lastOrigin: CGPoint?
     private static var lastSize: CGSize?
-    /// Called with true when the popup opens and false when it closes (the map page needs it for its Back button).
-    static var onVisibility: ((Bool) -> Void)?
 
     /// Opens the popup for `url` (any earlier one is closed first). Main thread.
     static func show(url: URL) {
@@ -208,7 +206,6 @@ final class ReplayPopup: NSObject {
         let p = ReplayPopup(url: url)
         current = p
         p.attach(to: win)
-        onVisibility?(true)
     }
 
     /// APK `RepPop.closeAll`: map left fullscreen, map discarded, ...
@@ -217,7 +214,6 @@ final class ReplayPopup: NSObject {
         let c = current
         current = nil
         c?.close()
-        if c != nil { onVisibility?(false) }
     }
 
     private static func keyWindow() -> UIWindow? {

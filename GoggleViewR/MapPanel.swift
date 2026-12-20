@@ -28,7 +28,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         let arr = (try? JSONSerialization.data(withJSONObject: [saved])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
         (function(){
-          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true, replay:false};
+          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true};
           window.__gvSet = function(o){ for (var k in o) S[k]=o[k]; };
           function post(n,a){ try{ return window.webkit.messageHandlers.GVMap.postMessage({n:n,a:(a===undefined?null:a)}); }catch(e){ return Promise.resolve(null); } }
           window.GVMap = {
@@ -38,7 +38,6 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             pos:function(){ return S.pos; },
             split:function(){ return !!S.split; },
             hasClip:function(){ return !!S.clip; }, live:function(){ return !!S.live; },
-            replayOpen:function(){ return !!S.replay; }, replayClose:function(){ post('replayClose'); },
             loadMap:function(){ return S.saved; },
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
@@ -92,10 +91,13 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             ClipRecorder.shared.onUnsave()
             ReplayPopup.closeAll()                      // APK GvRec.discard -> RepPop.cleanup -> closeAll
         case "unpin": ClipRecorder.shared.unpin()
-        case "replayClose": ReplayPopup.closeAll()     // Back in fullscreen map: first close the popup only
         case "replay":                                  // APK GVMap.replay -> GvRec.replay -> RepPop popup
             if let u = ClipRecorder.shared.currentURL {
-                DispatchQueue.main.async { ReplayPopup.show(url: u) }
+                // The replay popup only exists in the fullscreen map (the replay button is only shown there)
+                DispatchQueue.main.async { [weak self] in
+                    guard self?.vm?.mapFs == true else { return }
+                    ReplayPopup.show(url: u)
+                }
             }
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
