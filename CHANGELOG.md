@@ -1,6 +1,20 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.14** (it was set back to 0.1.13 earlier on request). The entries below keep their original numbers.
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their original numbers.
+
+## 0.1.52
+**Goggles model shows in Stats > Source as soon as the phone is connected, and a Phone Charging row at the bottom of About** (app version 0.1.15).
+- *Source*: before, it said `Source: None` until video was flowing. Now, while the goggles accessory is open, it shows
+  `Source: <model>` right away (`DJI Goggles` until the model is known, then e.g. `DJI Goggles 3`, which the log showed
+  about 1 s after connecting). It goes back to `Source: None` when the accessory is unplugged.
+- *Phone Charging*: new row at the very bottom of About (below Donate) with Off / On. The page sends `chargeGet` /
+  `chargeSet` to the app and the app answers through `window.gvCharge(...)`. **Not functional yet**: the goggles'
+  charge-phone command is not known, so nothing is sent to the goggles and the row shows "Unavailable". The log
+  records each request (`charge: get requested; ...`). Reported: the goggles charge the phone until the app opens,
+  then power stops; the row is meant to fix that once the command is added in `ViewModel.chargeRequest`.
+- *Battery log*: the log now has `battery: ...` lines (app start, session opened, every charging-state change) to show when the
+  phone stops charging relative to the goggles connecting.
+- Not tested on hardware.
 
 ## 0.1.51
 **RTMP bitrate changes no longer blink, and WebRTC can be turned back on straight away** (app version 0.1.14).

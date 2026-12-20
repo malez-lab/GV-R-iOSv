@@ -35,6 +35,9 @@ final class AccessoryTransport: NSObject, StreamDelegate {
     /// Called every 5 s while connected; the app uses it to log decoder statistics next to the link ones.
     var onDiag: (() -> Void)?
 
+    /// true while at least one accessory session is open (goggles plugged in), even before any video arrives.
+    var isConnected: Bool { !channels.isEmpty }
+
     /// Bytes forwarded to `onData` (i.e. video-source bytes only).
     private(set) var totalBytes = 0
 

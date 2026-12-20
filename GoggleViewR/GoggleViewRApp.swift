@@ -169,6 +169,38 @@ final class ViewModel: ObservableObject {
         }
     }
 
+    /// Logs the phone's charging state (`battery: <why> charging|unplugged|full level=NN%`) so a saved log shows
+    /// exactly when power stops relative to "accessory", "Opened ..." and "Liveview trigger started".
+    private func logBattery(_ why: String) {
+        let d = UIDevice.current
+        var st = "unknown"
+        switch d.batteryState {
+        case .charging: st = "charging"
+        case .full: st = "full"
+        case .unplugged: st = "unplugged"
+        default: break
+        }
+        let lvl = d.batteryLevel < 0 ? "?" : String(Int((d.batteryLevel * 100).rounded())) + "%"
+        GvLog.log("battery: " + why + " " + st + " level=" + lvl)
+    }
+
+    // MARK: Phone Charging (About page)
+    /// The page asks with `chargeGet` / `chargeSet`; the answer goes back through `window.gvCharge('on'|'off'|'na')`.
+    /// The goggles' charge-phone command is not known yet (DJI Fly keeps it in a table that is not readable from
+    /// the compiled app), so nothing is sent to the goggles and the page shows "Unavailable". Once the command
+    /// is known, send it here and answer with the state the goggles report.
+    func chargeRequest(set: Bool?) {
+        var what = "get"
+        if let on = set { what = on ? "set on" : "set off" }
+        GvLog.log("charge: " + what + " requested; charge-phone command not known yet, nothing sent")
+        pushCharge("na")
+    }
+
+    func pushCharge(_ state: String) {
+        let js = "window.gvCharge&&window.gvCharge('\(state)')"
+        for p in panels { p.v?.evaluateJavaScript(js) }
+    }
+
     private var panels = [WeakWeb]()
     private var lastBytes = 0
     private var lastTick = Date()
@@ -177,7 +209,13 @@ final class ViewModel: ObservableObject {
     private struct WeakWeb { weak var v: WKWebView? }
 
     init() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        logBattery("app start")
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.logBattery("state changed")
+        }
         transport.onStatus = { [weak self] s in
+            if s.hasPrefix("Opened ") { self?.logBattery("session opened") }
             // The "No MFi accessory connected...", "Opened <protocols> on <name> (<model>)" and
             // "USB rx[...] ... trigger sent=... failed=..." lines are not shown (still logged).
             self?.status = (s.hasPrefix("No MFi accessory connected") || s.hasPrefix("Opened ") || s.hasPrefix("USB rx[")) ? "" : s
@@ -484,7 +522,7 @@ final class ViewModel: ObservableObject {
         // APK `MainActivity.I0`: "Source: " + detected model, or "DJI Goggles" when unknown.
         let usbSource = "Source: " + (gogglesModel ?? GogglesModel.generic)
         let state: [String: Any] = [
-            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : "Source: None",
+            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : (transport.isConnected ? usbSource : "Source: None"),
             "video": videoText(),
             "cam": cam,
             "land": landscape,
