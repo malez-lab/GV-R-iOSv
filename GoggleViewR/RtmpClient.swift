@@ -34,6 +34,11 @@ final class RtmpClient {
     private var transcoder: Transcoder?
     /// RtmpCli.tcFailed: the re-encoder could not start, so the original video is sent and Auto does not adjust.
     private var tcFailed = false
+    /// True while the frames that go out come from the re-encoder. A bitrate change between two values keeps the
+    /// same re-encoder (no new SPS, no gap). Original -> re-encoded keeps sending the original video until the
+    /// re-encoder's first keyframe is ready; re-encoded -> original switches at the next source keyframe, so the
+    /// receiver never sits without a picture while the encoder restarts.
+    private var sendingTc = false
 
     // RtmpAuto: drop the bitrate when the send queue overflows, creep back up later
     private var autoActive = false, autoCap = 0, autoExpected = 0
@@ -93,9 +98,11 @@ final class RtmpClient {
     /// RtmpCli.setKbps: saves every change (also the ones made by Auto, like the APK); only a change made by the
     /// user (Apply / Auto button / preset) also ends an automatic adjustment (the APK notices that in RtmpAuto.tick).
     private func applyKbps(_ k: Int, user: Bool) {
+        var wasFailed = false
         let changed: Bool = sync {
             if k == _kbps { return false }
             _kbps = k
+            wasFailed = tcFailed
             tcFailed = false          // RtmpCli.setKbps resets tcFailed
             return true
         }
@@ -104,25 +111,51 @@ final class RtmpClient {
         if user { autoActive = false }
         log("bitrate set to \(k != 0 ? "\(k) kbps" : "original")")
         sync {
-            transcoder?.stop()
-            transcoder = k > 0 ? makeTranscoder(k) : nil
             if k > 0 {
-                outSps = nil; outPps = nil; spsGen += 1
-                if let s = srcSps, let p = srcPps { transcoder?.setParams(sps: s, pps: p) }
-            } else if let s = srcSps, let p = srcPps {
-                outSps = s; outPps = p; spsGen += 1
+                if let t = transcoder, !wasFailed {
+                    // re-encoder already running: change its target bitrate in place (no restart, no new SPS)
+                    t.setKbps(k)
+                } else {
+                    let t = makeTranscoder(k)
+                    transcoder = t
+                    sendingTc = false     // the original video keeps going until the re-encoder's first keyframe
+                    if let s = srcSps, let p = srcPps {
+                        outSps = s; outPps = p
+                        t.setParams(sps: s, pps: p)
+                    }
+                }
+            } else if transcoder != nil {
+                if sendingTc {
+                    // switch back to the original at the next source keyframe (see feed); keep encoding until then
+                } else {
+                    transcoder?.stop(); transcoder = nil
+                }
             }
-            cur?.needKey = true
         }
     }
 
     private func makeTranscoder(_ k: Int) -> Transcoder {
         let t = Transcoder(kbps: k)
         t.onFailure = { [weak self] in self?.transcoderFailed() }
-        t.onOutput = { [weak self] avcc, key, sps, pps in
-            guard let self = self else { return }
-            self.sync {
-                if self.outSps != sps || self.outPps != pps { self.outSps = sps; self.outPps = pps; self.spsGen += 1 }
+        t.onOutput = { [weak self, weak t] avcc, key, sps, pps in
+            guard let self = self, let t = t else { return }
+            var handoff = false
+            let ok: Bool = self.sync {
+                guard self.transcoder === t, !self.tcFailed else { return false }   // old / replaced re-encoder
+                if !self.sendingTc {
+                    guard key else { return false }       // wait for the first keyframe, the original keeps flowing
+                    self.sendingTc = true
+                    self.outSps = sps; self.outPps = pps; self.spsGen += 1
+                    handoff = true
+                } else if self.outSps != sps || self.outPps != pps {
+                    self.outSps = sps; self.outPps = pps; self.spsGen += 1
+                }
+                return true
+            }
+            guard ok else { return }
+            if handoff {
+                self.log("re-encoder ready, switching the output to it")
+                self.sync { self.cur }?.resetQueue()      // so the new SPS is followed by this keyframe, not by old frames
             }
             self.offer(avcc, key: key)
         }
@@ -134,6 +167,7 @@ final class RtmpClient {
         let did: Bool = sync {
             guard _kbps > 0, !tcFailed else { return false }
             tcFailed = true
+            sendingTc = false
             transcoder?.stop(); transcoder = nil
             if let s = srcSps, let p = srcPps { outSps = s; outPps = p; spsGen += 1 }
             cur?.needKey = true
@@ -164,29 +198,43 @@ final class RtmpClient {
         case 7:
             sync {
                 srcSps = nal
-                if _kbps == 0 || tcFailed, outSps != nal { outSps = nal; spsGen += 1 }
-                if _kbps > 0, !tcFailed, let p = srcPps { transcoder?.setParams(sps: nal, pps: p) }
+                if !sendingTc || tcFailed, outSps != nal { outSps = nal; spsGen += 1 }
+                if transcoder != nil, !tcFailed, let p = srcPps { transcoder?.setParams(sps: nal, pps: p) }
             }
         case 8:
             sync {
                 srcPps = nal
-                if _kbps == 0 || tcFailed, outPps != nal { outPps = nal; spsGen += 1 }
-                if _kbps > 0, !tcFailed, let s = srcSps { transcoder?.setParams(sps: s, pps: nal) }
+                if !sendingTc || tcFailed, outPps != nal { outPps = nal; spsGen += 1 }
+                if transcoder != nil, !tcFailed, let s = srcSps { transcoder?.setParams(sps: s, pps: nal) }
             }
         case 1, 5:
-            let (on, k, tc) = sync { () -> (Bool, Int, Transcoder?) in
+            var back = false
+            let (on, sendOrig, tc) = sync { () -> (Bool, Bool, Transcoder?) in
                 _lastVideoAt = Date().timeIntervalSince1970
-                return (_on, tcFailed ? 0 : _kbps, transcoder)
+                guard let t = transcoder, !tcFailed else { return (_on, true, nil) }
+                if _kbps == 0 && sendingTc && type == 5 {
+                    // original wanted again: switch at this source keyframe
+                    sendingTc = false
+                    outSps = srcSps; outPps = srcPps; spsGen += 1
+                    transcoder = nil; t.stop()
+                    back = true
+                    return (_on, true, nil)
+                }
+                // keep the original going until the re-encoder has produced its first keyframe
+                return (_on, !sendingTc, t)
             }
             guard on else { return }
-            if k == 0 {
+            if back {
+                log("switching back to the original video")
+                sync { cur }?.resetQueue()                // drop queued re-encoded frames: the original keyframe is next
+            }
+            tc?.input(nal: nal, key: type == 5)
+            if sendOrig {
                 var avcc = [UInt8](repeating: 0, count: 4 + nal.count)
                 let n = UInt32(nal.count).bigEndian
                 withUnsafeBytes(of: n) { avcc.replaceSubrange(0..<4, with: $0) }
                 avcc.replaceSubrange(4..., with: nal)
                 offer(avcc, key: type == 5)
-            } else {
-                tc?.input(nal: nal, key: type == 5)
             }
         default: break
         }
@@ -683,6 +731,9 @@ final class RtmpSession {
         qCond.signal()
         qCond.unlock()
     }
+
+    /// Drops everything waiting to be sent (used when the output switches between the original and the re-encoded video).
+    func resetQueue() { qCond.lock(); queue.removeAll(); qCond.unlock() }
 
     func startSender() { Thread.detachNewThread { [self] in runSender() } }
 

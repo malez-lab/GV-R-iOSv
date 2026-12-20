@@ -8,7 +8,7 @@ import VideoToolbox
 final class Transcoder {
     var onOutput: ((_ avcc: [UInt8], _ key: Bool, _ sps: [UInt8], _ pps: [UInt8]) -> Void)?
 
-    private let kbps: Int
+    private var kbps: Int
     private let queue = DispatchQueue(label: "gvr.transcode")
     private var sps: [UInt8]?, pps: [UInt8]?
     private var inFmt: CMVideoFormatDescription?
@@ -35,6 +35,24 @@ final class Transcoder {
     }
 
     func requestSync() { queue.async { self.forceKey = true } }
+
+    /// Changes the target bitrate of the running encoder in place. The compression session, its SPS / PPS and the
+    /// keyframe cadence are untouched, so the receiver sees no new sequence header, no gap and no blink.
+    func setKbps(_ k: Int) {
+        queue.async {
+            guard k > 0, k != self.kbps else { return }
+            self.kbps = k
+            guard let e = self.enc else { return }       // not created yet: the new value is used on creation
+            Self.applyRate(e, k)
+        }
+    }
+
+    private static func applyRate(_ session: VTCompressionSession, _ kbps: Int) {
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: kbps * 1000))
+        // constant bitrate: at most kbps*1000/8 bytes in any 1 s window
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits,
+                             value: [NSNumber(value: kbps * 1000 / 8), NSNumber(value: 1)] as CFArray)
+    }
 
     func stop() {
         queue.async {
@@ -109,10 +127,7 @@ final class Transcoder {
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_RealTime, value: kCFBooleanTrue)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AllowFrameReordering, value: kCFBooleanFalse)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ProfileLevel, value: kVTProfileLevel_H264_Main_AutoLevel)
-            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_AverageBitRate, value: NSNumber(value: kbps * 1000))
-            // constant bitrate: at most kbps*1000/8 bytes in any 1 s window
-            VTSessionSetProperty(session, key: kVTCompressionPropertyKey_DataRateLimits,
-                                 value: [NSNumber(value: kbps * 1000 / 8), NSNumber(value: 1)] as CFArray)
+            Self.applyRate(session, kbps)
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: NSNumber(value: fps))
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, value: NSNumber(value: 1))
             VTSessionSetProperty(session, key: kVTCompressionPropertyKey_MaxKeyFrameInterval, value: NSNumber(value: 60))

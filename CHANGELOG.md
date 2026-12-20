@@ -1,5 +1,23 @@
 # Changelog
 
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.14** (it was set back to 0.1.13 earlier on request). The entries below keep their original numbers.
+
+## 0.1.51
+**RTMP bitrate changes no longer blink, and WebRTC can be turned back on straight away** (app version 0.1.14).
+Found in logs `GoggleViewR-log-20261220-185024.txt` and `...-185756.txt`:
+- *RTMP, bitrate change between two values* (Auto drop, Apply, presets): the re-encoder is no longer stopped and
+  rebuilt. `Transcoder.setKbps` changes AverageBitRate / DataRateLimits on the running VideoToolbox session, so there
+  is no gap, no new SPS and no "sent AVC sequence header" line (before: ~0.9 s without picture on every change).
+- *RTMP, original -> re-encoded* (first Auto drop, or choosing a bitrate): the original video keeps going until the
+  re-encoder has produced its first keyframe (log: `re-encoder ready, switching the output to it`), then the output
+  switches there. *Re-encoded -> original* switches at the next source keyframe (`switching back to the original video`).
+  Receivers that re-initialise on an SPS change can still show one short hiccup at the switch, but not a ~1 s gap.
+- *WebRTC off -> on*: the HTTP / WebSocket listener on port 8080 is no longer cancelled when WebRTC is switched off
+  (a cancelled `NWListener` kept the port busy ~30 s even with `allowLocalEndpointReuse`). It stays bound, refuses
+  connections while WebRTC is off, and is reused on the next start. This also removes the wait after a WebRTC bitrate
+  change, which stops and restarts WebRTC.
+- Not changed: the Auto drop itself (queue full -> 5000 kbps, then x0.75 down to 950, +10 % every 45 s), same as the APK.
+
 ## 0.1.50
 **Camera settings + GPS to the Android RTMP Server: checked against GoggleView Android 0.3.6, plus log lines.**
 The iOS RTMP Scanner already sent `onGvCam` (Resolution / ISO / Shutter) and `onGvGps` (drone position). Both message

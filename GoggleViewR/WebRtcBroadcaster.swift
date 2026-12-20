@@ -29,6 +29,7 @@ final class WebRtcBroadcaster: NSObject {
 
     // touched only on `q`
     private var listener: NWListener?
+    private var listenerUp = false          // listener reached .ready (touched only on `q`)
     private var conns = [WsConn]()
     private var peers = [WrtPeer]()
 
@@ -105,11 +106,17 @@ final class WebRtcBroadcaster: NSObject {
         }
     }
 
-    /// Opens the HTTP / WebSocket listener. After a stop the old socket can still hold port 8080 for a moment
-    /// (`NWListener.cancel()` is asynchronous, open viewer connections linger), so "address in use" is retried
-    /// for ~4 s instead of failing, and the port is opened with address reuse. Touched only on `q`.
+    /// Opens the HTTP / WebSocket listener, once. Switching WebRTC off does NOT close it any more: on iOS a cancelled
+    /// listener keeps port 8080 busy for about 30 s (log 20261220-185024: 10 retries x 5 rounds of "address already in
+    /// use"), so turning WebRTC back on, or applying a new bitrate, had to wait that long. The listener stays bound and
+    /// simply refuses connections while WebRTC is off. A first start still retries "address in use" for ~4 s.
+    /// Touched only on `q`.
     private func openListener(attempt: Int) {
         guard sync({ _state }) == "busy" else { return }          // switched off again while retrying
+        if listener != nil {                                      // kept from the last run: nothing to bind again
+            if listenerUp { announce() }                          // else its .ready handler announces
+            return
+        }
         do {
             let params = NWParameters.tcp
             params.allowLocalEndpointReuse = true
@@ -118,28 +125,39 @@ final class WebRtcBroadcaster: NSObject {
                 guard let self = self, let l = l, self.listener === l else { return }
                 switch st {
                 case .ready:
-                    let ip = RtmpClient.localIPv4()
-                    self.sync { self._state = "on:\(ip.isEmpty ? "127.0.0.1" : ip):\(Self.httpPort)"; self.running = true }
-                    self.log("WebRTC: http://\(ip):\(Self.httpPort)")
+                    self.listenerUp = true
+                    self.announce()
                 case .failed(let e):
-                    l.cancel(); self.listener = nil
-                    if attempt < 10, case .posix(let code) = e, code == .EADDRINUSE {
+                    l.cancel(); self.listener = nil; self.listenerUp = false
+                    guard self.sync({ self._state }) != "off" else { return }   // died while idle: next start opens a new one
+                    if attempt < 10, case .posix(let code) = e, code == .EADDRINUSE, self.sync({ self._state }) == "busy" {
                         self.log("WebRTC: port \(Self.httpPort) still busy, retrying (\(attempt + 1))")
                         self.q.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.openListener(attempt: attempt + 1) }
                     } else {
                         self.log("WebRTC failed: \(e)")
-                        self.teardown()
+                        self.teardown(closeListener: true)
                     }
                 default: break
                 }
             }
-            l.newConnectionHandler = { [weak self] c in self?.accept(c) }
+            l.newConnectionHandler = { [weak self] c in
+                guard let self = self, self.sync({ self._state }) != "off" else { c.cancel(); return }   // WebRTC off: refuse
+                self.accept(c)
+            }
             listener = l
             l.start(queue: q)
         } catch {
             log("WebRTC failed: \(error)")
-            teardown()
+            teardown(closeListener: true)
         }
+    }
+
+    /// Listener is up and WebRTC is switched on: publish the address. Touched only on `q`.
+    private func announce() {
+        guard sync({ _state }) == "busy" else { return }
+        let ip = RtmpClient.localIPv4()
+        sync { _state = "on:\(ip.isEmpty ? "127.0.0.1" : ip):\(Self.httpPort)"; running = true }
+        log("WebRTC: http://\(ip):\(Self.httpPort)")
     }
 
     func stop() {
@@ -147,8 +165,8 @@ final class WebRtcBroadcaster: NSObject {
         q.async { self.teardown(); self.log("WebRTC stopped") }
     }
 
-    private func teardown() {
-        listener?.cancel(); listener = nil
+    private func teardown(closeListener: Bool = false) {
+        if closeListener { listener?.cancel(); listener = nil; listenerUp = false }
         conns.forEach { $0.c.cancel() }; conns.removeAll()
         peers.forEach { $0.close() }; peers.removeAll()
         decoder.onFrame = nil
