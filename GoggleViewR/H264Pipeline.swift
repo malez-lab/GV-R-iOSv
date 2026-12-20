@@ -39,6 +39,10 @@ final class H264Pipeline {
     private(set) var lastIdrBytes = 0
     private(set) var maxPicBytes = 0
     private(set) var totalPicBytes = 0
+    /// Pictures handed to the display layer, readable from any thread (for the FPS line).
+    private let picLock = NSLock()
+    private var _picCount = 0
+    var pictureCount: Int { picLock.lock(); defer { picLock.unlock() }; return _picCount }
 
     func feed(_ data: Data) {
         queue.async { [self] in
@@ -179,6 +183,7 @@ final class H264Pipeline {
             avcc.append(contentsOf: nal)
         }
         pictures += 1
+        picLock.lock(); _picCount += 1; picLock.unlock()
         totalPicBytes += avcc.count
         if avcc.count > maxPicBytes { maxPicBytes = avcc.count }
         if key { lastIdrBytes = avcc.count }

@@ -1,14 +1,25 @@
-# GoggleView R APK 0.1.13 vs this iOS port (0.1.19)
+# GoggleView R APK 0.1.13 vs this iOS port (0.1.28)
 
 Method: decompiled `GoggleViewR_v0_1_13.apk` (package `mod.goggleviewr`, 6 dex files, assets) and compared it with the
-0.1.12 APK and with this repo. The web assets (`gvmap.html`, `rtmpc-panel.html`, ...) are byte-identical in both APKs and
-in `GoggleViewR/Web`, so every difference is in native Android code.
+0.1.12 APK and with this repo. The web assets (`gvmap.html`, `rtmpc-panel.html`, ...) are byte-identical in both APKs. The copies in
+`GoggleViewR/Web` differ only by the iOS viewport meta tag, the removed "Check updates" button (0.1.27) and iOS map-layout tweaks in
+`gvmap.html` (fullscreen back button, save/discard bar position); the panel logic is the same, so the differences that matter are in native code.
 
 ## What changed from APK 0.1.12 to 0.1.13 (all ported in 0.1.19)
 - `GvrDbl.onDoubleTap`: double-tap fullscreen no longer needs a live feed; `GvrDbl.toggle` / `GvMap.doFs0` hide the
   head-bar arrow (`GvrArrow.hideNow`).
 - Decoder `m.f`: handling of "decoder discontinuity" reordered (Android MediaCodec only).
 - Version strings (0.1.13, build 45). Nothing else.
+
+## Stats (ported in 0.1.28)
+| Box / piece | APK source | iOS |
+|---|---|---|
+| CAMERA SETTINGS: resolution + fps, ISO, shutter | `a.g`, `h.l` (DUML set 2, ids 0x19 / 0x1f / 0x29 / 0x2b / 0x81) | `CameraState.swift`, `DumlProbe`, tested by `tools/test_camera.py` |
+| LIVE STREAM: status, `Stream: WxH`, `Bitrate`, `FPS` | `MainActivity.V1`, `x0`, `gvrText(0)` | `ViewModel.videoText` + picture counter in `H264Pipeline` |
+| LIVE LINK: bitrate / FPS / link / source | panel JavaScript (`rtmpc-panel.html`) | already identical |
+| WebRTC `#stats` overlay | `webrtc-viewer.html` | already identical |
+Not ported: DUML 0x80 (two flags the APK keeps but never shows), the HDMI FPS line (Android secondary display),
+Wi-Fi "Live link stats" line and `WifiReport` (they belong to the Wi-Fi tuning panel, still missing).
 
 ## Ported (works in this repo, hardware status as noted in PORTING.md)
 USB goggles link (MFi, `LiveviewTrigger`, `StreamDemux`), Wi-Fi goggles receiver (`WifiRx`), RTMP scanner/publisher incl.

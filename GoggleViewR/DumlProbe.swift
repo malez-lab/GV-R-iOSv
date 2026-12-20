@@ -8,6 +8,8 @@ struct DumlStats {
     var candidates = 0, crc8Ok = 0, crc16Ok = 0
     var seen = [Int: Int]()
     var lat = Double.nan, lon = Double.nan, positions = 0
+    /// Camera settings (resolution / fps / ISO / shutter) decoded from command set 0x02, see CameraState.
+    var camera = CameraState()
 }
 
 enum DumlProbe {
@@ -51,6 +53,9 @@ enum DumlProbe {
             s.seen[msg, default: 0] += 1
             let want = Int(b[i + len - 2]) | (Int(b[i + len - 1]) << 8)
             if crc16(b, i, len - 2) == want { s.crc16Ok += 1 }
+            if b[i + 9] == 2 {                  // camera answers (APK mod.goggleview.h.l): payload = bytes 11 ..< len-2
+                s.camera = s.camera.feeding(id: Int(b[i + 10]), payload: Array(b[(i + 11)..<(i + len - 2)]))
+            }
             if msg == 835 && len >= 29 {
                 let lon = f64(b, i + 11) * 180 / .pi
                 let lat = f64(b, i + 19) * 180 / .pi

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.1.29
+Head-bar arrows brought in line with APK 0.1.13 (decompiled `GvrArrow`, `GvrHide`, `GvrHome`, `rtmpc-panel.html`):
+- **The up arrow now shows.** In the APK the head panel reads `G.isLand()` once when it loads (the activity is built per
+  orientation). On iOS the panel lives across rotations and `isLand` is only filled in about half a second after launch,
+  so the one-time check always saw portrait and the up arrow (hide the head bar) never appeared. The panel now follows the
+  orientation: the arrow is visible in landscape and gone in portrait.
+- **Down arrow (show the head bar) looks and moves like the APK**: 64x44 hollow orange chevron (#FFA400, 6.1 stroke with a
+  2.1 cut-out), top centre, 11.5 pt below the top of the stage; slides 36 pt down while fading in (0.9 s, decelerate), stays
+  2.5 s, slides back up while fading out (0.9 s, accelerate). Before: an SF Symbol on a dark capsule, shown for 3 s, no
+  animation. While it slides in, another trigger is ignored (APK `state == 1`).
+- **Trigger**: right after the up arrow is tapped, and when the head bar is hidden in landscape and a finger moves more than
+  20 pt (|dx| + |dy|, like the APK) anywhere on the screen, over the web panels and the map too. Before: 12 pt, only on the
+  video stage.
+- Fullscreen video / fullscreen map hide the arrow at once (`GvrArrow.hideNow`); tapping it shows the head bar again.
+
+## 0.1.28
+Stats parity with APK 0.1.13 (the update check stays removed):
+- **CAMERA SETTINGS box now shows the real camera state**, like the APK: `Resolution: 1920x1080 60fps`,
+  `ISO: Auto (400)` / `ISO: 800`, `Shutter: Auto (1/500)` / `Shutter: 1/240`. Port of APK `a.g` (`CameraState.swift`),
+  fed by the goggles' command-set-2 DUML messages 0x19 (resolution + fps), 0x1f (shutter mode), 0x29 (shutter),
+  0x2b (ISO) and the full status block 0x81. Unknown values print `--`. The state is cleared when the link resets
+  (APK `h.o()`). The same text goes to the RTMP data message, as in the APK.
+  Before, the box only showed a DUML frame counter and the GPS position; the GPS line is gone from this box (the
+  position is still sent to the map and to RTMP separately).
+- **LIVE STREAM box uses the APK lines**: status, `Stream: WxH`, `Bitrate: x.x Mbps` and a new `FPS: x.x fps`
+  (pictures shown per second over the last second; `--` without video).
+- LIVE LINK box (Bitrate / FPS / Link / Source) and the WebRTC `#stats` overlay were already identical to the APK.
+- New `tools/test_camera.py` (run by CI): builds DUML frames with CRCs and checks the exact strings.
+- Not part of this build: Wi-Fi tuning panel and report, RTMP tuning, feature menu, Replay Before Loss, 4:3 to 16:9
+  button (see `docs/APK-GAP-0.1.13.md`).
+
 ## 0.1.27
 - About: the "Check updates" button is removed (button, its styling and script, and the native GitHub update check). The
   Donate button moves up into its place (same 26 px gap under the description).

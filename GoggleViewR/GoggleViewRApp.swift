@@ -1,5 +1,7 @@
 import AVFoundation
 import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 enum ActiveSheet: Identifiable {
@@ -43,7 +45,8 @@ final class ViewModel: ObservableObject {
     @Published var full = false
     @Published var headHidden = false
     @Published var videoFs = false          // double-tap on the live video -> fullscreen video (APK GvrDbl)
-    @Published var arrowVisible = false     // chevron that brings the hidden head bar back (APK GvrArrow)
+    @Published var arrowState = 0           // chevron that brings the hidden head bar back (APK GvrArrow.state): 0 gone, 1 sliding in / holding, 2 sliding out
+    @Published var arrowAtRest = false      // false = parked above the screen edge and transparent, true = in place (APK translationY / alpha)
     @Published var landscape = false
     @Published var hasVideo = false
     @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split")
@@ -57,6 +60,8 @@ final class ViewModel: ObservableObject {
     private(set) var status = "Starting..."
     private(set) var size = ""
     private(set) var mbps = 0.0
+    private(set) var fps = 0.0
+    private var picSamples = [(t: Date, n: Int)]()
     private var duml = DumlStats()
     private var wifiOn = false
     private var wifiBytes = 0
@@ -87,7 +92,8 @@ final class ViewModel: ObservableObject {
             DumlProbe.scan(data, into: &self.duml)
         }
         // Link dropped: forget SPS/PPS and partial pictures so the next connection starts on a clean IDR.
-        transport.onReset = { [weak self] in self?.pipeline.reset() }
+        // The APK also clears its camera state here (h.o()).
+        transport.onReset = { [weak self] in self?.pipeline.reset(); self?.duml.camera = CameraState() }
         transport.onDiag = { [weak self] in
             guard let self = self else { return }
             GvLog.log("video: " + self.pipeline.summary + " duml crc8=\(self.duml.crc8Ok) crc16=\(self.duml.crc16Ok) cand=\(self.duml.candidates)")
@@ -138,24 +144,51 @@ final class ViewModel: ObservableObject {
     func setVideoFs(_ on: Bool) {
         guard videoFs != on else { return }
         videoFs = on
-        arrowWork?.cancel()
-        arrowVisible = false
+        hideArrowNow()
         GvOrientation.request(landscape: on)      // like the APK: fullscreen video turns the phone to landscape
     }
 
-    /// Landscape + head bar hidden: a touch / drag on the stage shows the arrow for a moment.
-    func pokeArrow() {
-        guard landscape, headHidden, !videoFs, !mapFs else { return }
-        if !arrowVisible { arrowVisible = true }
+    /// APK `GvrArrow.show`: landscape + head bar hidden -> the down chevron slides in from the top edge
+    /// (0.9 s, decelerate), stays 2.5 s, then slides back up and fades (0.9 s, accelerate).
+    /// Called when the head bar is hidden and on a finger drag of more than 20 pt anywhere on the screen (`GvTouchWatch`).
+    func showArrow() {
+        guard landscape, headHidden, !videoFs, !mapFs else { hideArrowNow(); return }
+        if arrowState == 1 { return }                       // APK: already sliding in / holding
         arrowWork?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.arrowVisible = false }
-        arrowWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: w)
+        arrowState = 1
+        var t = Transaction(); t.disablesAnimations = true  // start from the parked position, also when it was sliding out
+        withTransaction(t) { arrowAtRest = false }
+        DispatchQueue.main.async { [weak self] in
+            withAnimation(.easeOut(duration: 0.9)) { self?.arrowAtRest = true }
+        }
+        let hold = DispatchWorkItem { [weak self] in self?.slideArrowOut() }
+        arrowWork = hold
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + 2.5, execute: hold)
     }
 
-    func showHead() {
+    private func slideArrowOut() {
+        guard arrowState == 1 else { return }
+        arrowState = 2
+        withAnimation(.easeIn(duration: 0.9)) { arrowAtRest = false }
+        let end = DispatchWorkItem { [weak self] in
+            guard let self = self, self.arrowState == 2 else { return }
+            self.arrowState = 0
+        }
+        arrowWork = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: end)
+    }
+
+    /// APK `GvrArrow.hideNow`.
+    func hideArrowNow() {
         arrowWork?.cancel()
-        arrowVisible = false
+        arrowState = 0
+        var t = Transaction(); t.disablesAnimations = true
+        withTransaction(t) { arrowAtRest = false }
+    }
+
+    /// APK `GvrArrow.click`: the chevron was tapped -> head bar back, stage back to its normal height.
+    func showHead() {
+        hideArrowNow()
         headHidden = false
     }
 
@@ -184,18 +217,25 @@ final class ViewModel: ObservableObject {
 
     // MARK: text blocks shown in the panel ("LIVE STREAM" / "CAMERA SETTINGS")
 
+    /// APK MainActivity.gvrText(0): status, `V1()` ("Stream: WxH" / "Bitrate: x.x Mbps") and `x0()` ("FPS: x.x fps").
     private func videoText() -> String {
-        var lines = [status]
-        if !size.isEmpty { lines.append("\(size)  H.264") }
-        if hasVideo { lines.append(String(format: "%.2f Mbps in", mbps)) }
-        return lines.joined(separator: "\n")
+        let sz = size.isEmpty ? "--" : size
+        let br = mbps > 0 ? String(format: "Bitrate: %.1f Mbps", mbps) : "Bitrate: --"
+        let fp = hasVideo ? String(format: "FPS: %.1f fps", fps) : "FPS: --"
+        return [status, "Stream: " + sz, br, fp].joined(separator: "\n")
     }
 
-    private func camText() -> String {
-        guard duml.crc8Ok > 0 else { return "" }
-        var s = "DUML frames: \(duml.crc8Ok)"
-        if duml.positions > 0 { s += String(format: "\nGPS %.5f, %.5f", duml.lat, duml.lon) }
-        return s
+    /// APK GvrHome.camText(): Resolution / ISO / Shutter lines decoded from the goggles' camera messages.
+    private func camText() -> String { duml.camera.text }
+
+    /// Pictures per second over the last ~1 s (APK c$a.b(), the display frame counter).
+    private func updateFps(now: Date) {
+        let n = pipeline.pictureCount
+        picSamples.append((now, n))
+        while picSamples.count > 2, now.timeIntervalSince(picSamples[1].t) >= 1.0 { picSamples.removeFirst() }
+        if let f = picSamples.first, now.timeIntervalSince(f.t) >= 0.5 {
+            fps = max(0, Double(n - f.n) / now.timeIntervalSince(f.t))
+        }
     }
 
     private func jsonString(_ o: [String: Any]) -> String? {
@@ -212,6 +252,8 @@ final class ViewModel: ObservableObject {
         mbps = dt > 0 ? Double(delta) * 8 / dt / 1_000_000 : 0
         let receiving = delta > 0 && !size.isEmpty
         if receiving != hasVideo { hasVideo = receiving }
+        updateFps(now: now)
+        if !receiving { fps = 0 }
 
         let cam = camText()
         let pos = duml.positions > 0 ? String(format: "%.7f,%.7f,%d", duml.lat, duml.lon, duml.positions) : ""
@@ -342,6 +384,80 @@ struct WaitingFeedView: View {
     }
 }
 
+/// APK `GvrArrow.make`: three points (18,15.45) (32,29.46) (46,15.45) in a 64x44 box, an orange (#FFA400) round-capped
+/// stroke of 6.1 with a 2.1 wide transparent line cut out of its middle, so the chevron looks hollow.
+struct ArrowDownShape: View {
+    private var path: Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 18, y: 15.45))
+        p.addLine(to: CGPoint(x: 32, y: 29.46))
+        p.addLine(to: CGPoint(x: 46, y: 15.45))
+        return p
+    }
+    var body: some View {
+        ZStack {
+            path.stroke(Color(red: 1, green: 164.0 / 255.0, blue: 0),
+                        style: StrokeStyle(lineWidth: 6.1, lineCap: .round, lineJoin: .round))
+            path.stroke(Color.black, style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                .blendMode(.destinationOut)
+        }
+        .compositingGroup()
+    }
+}
+
+/// APK `GvrDbl` hands every touch of the activity to `GvrArrow.touch`: finger down arms it, and the first move that
+/// travels more than 20 dp (|dx| + |dy|) calls `show`. This is the iOS equivalent: a recognizer on the window that
+/// never takes over a touch (it only watches), so it also sees drags over the web views and the video.
+final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private let onDrag: () -> Void
+    private var start = CGPoint.zero
+    private var armed = false
+
+    init(onDrag: @escaping () -> Void) {
+        self.onDrag = onDrag
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        delegate = self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let t = touches.first { start = t.location(in: nil); armed = true }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard armed, let t = touches.first else { return }
+        let p = t.location(in: nil)
+        if abs(p.x - start.x) + abs(p.y - start.y) > 20 {
+            armed = false
+            onDrag()
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { armed = false; state = .failed }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { armed = false; state = .failed }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+enum GvTouchWatch {
+    private static var installed = false
+
+    static func install(_ onDrag: @escaping () -> Void) {
+        guard !installed else { return }
+        DispatchQueue.main.async {
+            let win = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+                .flatMap { $0.windows }
+                .first { $0.isKeyWindow }
+            guard let w = win else { return }
+            w.addGestureRecognizer(GvTouchWatcher(onDrag: onDrag))
+            installed = true
+        }
+    }
+}
+
 struct ContentView: View {
     @StateObject private var vm = ViewModel()
 
@@ -383,31 +499,32 @@ struct ContentView: View {
                     .frame(width: w, height: stageShown, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { vm.toggleVideoFs() }
-                    .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in vm.pokeArrow() })
 
                     WebPanel(vm: vm, mode: "lower")
                         .frame(height: vfs ? 0 : nil).clipped()
                 }
                 .frame(width: w, height: h)
 
-                if land && vm.headHidden && vm.arrowVisible && !vfs && !vm.mapFs {
-                    Button { vm.showHead() } label: {
-                        Image(systemName: "chevron.compact.down")
-                            .font(.system(size: 30, weight: .bold))
-                            .foregroundColor(Color(red: 1, green: 0.65, blue: 0))
-                            .frame(width: 64, height: 40)
-                            .background(Color.black.opacity(0.5))
-                            .clipShape(Capsule())
-                    }
-                    .position(x: w / 2, y: 26)
-                    .transition(.opacity)
-                }
-
                 MapPanel(vm: vm)
                     .frame(width: mapRect.width, height: mapRect.height)
                     .position(x: mapRect.midX, y: mapRect.midY)
                     .opacity(mapShown ? 1 : 0)
                     .allowsHitTesting(mapShown)
+
+                // APK GvrArrow: 64x44 dp hollow orange chevron, top centre, 11.5 dp below the top of the stage,
+                // slides 36 dp down while fading in, and back up while fading out. Tap = show the head bar.
+                if land && vm.headHidden && vm.arrowState != 0 && !vfs && !vm.mapFs {
+                    Button { vm.showHead() } label: {
+                        ArrowDownShape()
+                            .frame(width: 64, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show bar")
+                    .position(x: w / 2, y: 11.5 + 22)
+                    .offset(y: vm.arrowAtRest ? 0 : -36)
+                    .opacity(vm.arrowAtRest ? 1 : 0)
+                }
             }
             .frame(width: w, height: h)
             .onAppear { vm.landscape = land }
@@ -420,6 +537,7 @@ struct ContentView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
+            GvTouchWatch.install { [weak vm] in vm?.showArrow() }
         }
         .sheet(item: $vm.sheet) { s in
             switch s {

@@ -58,7 +58,7 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         let rtmp = RtmpClient.shared
         switch n {
         case "full":         vm.full = ((d["a"] as? Int) ?? 0) == 1
-        case "hideHead":     vm.headHidden = true; vm.pokeArrow()
+        case "hideHead":     vm.headHidden = true; vm.showArrow()
         case "toggle":       rtmp.toggle()
         case "rescan":       rtmp.rescan()
         case "setPort":      if let p = d["a"] as? Int { rtmp.port = p }

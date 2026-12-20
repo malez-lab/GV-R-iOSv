@@ -418,7 +418,12 @@ document.getElementById('qbig').addEventListener('click',qrClose);
   });
   document.getElementById('bauto').addEventListener('click',function(){ setBr(0); S.kbps=0; S.cust=false; bin.value=''; bin.classList.remove('bad'); bin.blur(); ui(); });
   function wifiSrc(){try{return (G.source()||'')==='Source: DJI Goggles 3 (Wi-Fi)';}catch(e){return false;}}
-  (function(){var up=document.getElementById('up');if(MODE!=='head'||!up)return;var l=false;try{l=G.isLand();}catch(e){}if(!l)return;up.classList.add('show');document.getElementById('upb').addEventListener('click',function(e){e.stopPropagation();try{G.hideHead();}catch(x){}});})();
+  (function(){var up=document.getElementById('up');if(MODE!=='head'||!up)return;
+    // APK: the up arrow exists only in landscape (G.isLand() read once, the Android activity is built per orientation).
+    // iOS: the page lives across rotations and G.isLand() is only filled in after the first state push, so follow it.
+    document.getElementById('upb').addEventListener('click',function(e){e.stopPropagation();try{G.hideHead();}catch(x){}});
+    function upd(){var l=false;try{l=G.isLand();}catch(e){}up.classList.toggle('show',!!l);}
+    upd();setInterval(upd,250);window.addEventListener('resize',upd);})();
   sw.addEventListener('click',function(){if(WM&&wifiSrc())return;try{if(WM)G.wtoggle();else G.toggle();}catch(e){}setTimeout(function(){info();ui();},150);});
   document.getElementById('rescan').addEventListener('click',function(){try{G.rescan();}catch(e){}setTimeout(function(){info();ui();},150);});
   // Tap the scanner title / RTMP server text 5 times while the scanner (or WebRTC) is off to switch between RTMP and WebRTC mode
