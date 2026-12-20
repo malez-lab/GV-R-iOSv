@@ -52,11 +52,21 @@ final class WebRtcBroadcaster: NSObject {
     var wbr: Int { let b = maxBitrateBps; return b == 2_800_000 ? 0 : b / 1000 }
 
     func setBitrate(_ k: Int) {
+        let old = sync { _kbps }
         sync { _kbps = max(0, k) }
         UserDefaults.standard.set(max(0, k), forKey: "wrtc_kbps")
         log("bitrate set to \(k > 0 ? "\(k) kbps" : "default")")
-        // No re-apply to running viewers: in the APK WebRtcGlue.tune() only runs when a viewer connects
-        // (createPeer), as the panel text says: "Bitrate applies when the next viewer connects".
+        // The APK only applies the bitrate when the next viewer connects (WebRtcGlue.tune() in createPeer).
+        // Here, if WebRTC is on and the value really changed, it is switched off for 0.5 s and back on, so the
+        // viewers reconnect and the stream runs at the new bitrate.
+        let st = wstate
+        guard max(0, k) != old, st != "off", st != "busy" else { return }
+        log("restarting WebRTC to apply the new bitrate")
+        stop()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, self.wstate == "off" else { return }
+            self.start()
+        }
     }
 
     fileprivate var maxBitrateBps: Int {

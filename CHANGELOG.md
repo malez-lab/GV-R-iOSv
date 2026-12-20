@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.32
+- Donate: the title reads "Support GoggleView R".
+- No press highlight on the menu title (WebRTC / RTMP Scanner) and the server / status text under it (the 5-tap mode
+  switch still works).
+- WebRTC: when WebRTC is on and Apply (or Auto / a preset) changes the bitrate, WebRTC is switched off, and back on
+  0.5 s later, so viewers reconnect and the stream runs at the new bitrate. Same value = nothing happens. The panel hint
+  now says so (it used to say the bitrate applies when the next viewer connects).
+
+## 0.1.31
+- The "No MFi accessory connected. Plug the phone into the goggles." line is no longer shown in the status box (it is
+  still written to the log). Other USB status lines are unchanged.
+- About page: swipe from left to right (starting in the left half of the screen) goes back to the main menu, same as
+  the Back button.
+
+## 0.1.30
+- Rotating to portrait now cancels the hidden head bar: back in landscape the bar is shown and the up arrow has to be
+  tapped again.
+- Hiding / showing the head bar nudges the video view, the map and the web panels to relayout (layout pass + `resize`
+  event, twice) so the stage extends at once instead of only after a rotation. Not reproducible without a device: if it
+  still happens, tell me what exactly stays small (video, map box, or the lower panel).
+
 ## 0.1.29
 Head-bar arrows brought in line with APK 0.1.13 (decompiled `GvrArrow`, `GvrHide`, `GvrHome`, `rtmpc-panel.html`):
 - **The up arrow now shows.** In the APK the head panel reads `G.isLand()` once when it loads (the activity is built per

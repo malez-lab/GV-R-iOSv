@@ -378,7 +378,7 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     var now=Date.now(),mbps=0,fps=0;
     if(last&&now>last.t){var dt=(now-last.t)/1000; mbps=Math.max(0,(S.bytes-last.b)*8/dt/1e6); fps=Math.max(0,(S.frames-last.f)/dt);}
     last={t:now,b:S.bytes,f:S.frames};
-    if(WM){document.getElementById('hint').textContent='When WebRTC is on and a video feed is playing, it is streamed to viewers that open the address above. Bitrate applies when the next viewer connects';}
+    if(WM){document.getElementById('hint').textContent='When WebRTC is on and a video feed is playing, it is streamed to viewers that open the address above. Applying a new bitrate restarts WebRTC for a moment';}
     else{document.getElementById('hint').textContent='When RTMP scanner is on and a video feed is playing, the app publishes it to the locked server automatically';}
     var pub=WM?(!!S.stone&&S.nv>0):S.status.indexOf('Publishing')===0;
     var src='';try{src=(G.source()||'').replace(/^Source:\s*/,'');}catch(e){}
@@ -399,6 +399,12 @@ document.getElementById('qbig').addEventListener('click',qrClose);
   document.getElementById('about').addEventListener('click',function(){pgOpen(apg,true);});
   document.getElementById('donate').addEventListener('click',function(){try{G.donate();}catch(e){}});
   document.getElementById('aboutback').addEventListener('click',function(){pgOpen(apg,false);});
+  // Swipe right (from the left part of the screen) on the About page = Back, like the Back button
+  (function(){var sx=0,sy=0,t0=0,on=false;
+    apg.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;t0=Date.now();on=e.touches.length===1&&sx<window.innerWidth*0.5;},{passive:true});
+    apg.addEventListener('touchend',function(e){if(!on)return;on=false;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+      if(dx>70&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-t0<900)pgOpen(apg,false);},{passive:true});
+    apg.addEventListener('touchcancel',function(){on=false;},{passive:true});})();
   // Log button stays hidden until the version line is tapped 10 times
   try{ if(G.logOn()) lbtn.classList.add('show'); }catch(e){}
   var vTaps=0,vLast=0;

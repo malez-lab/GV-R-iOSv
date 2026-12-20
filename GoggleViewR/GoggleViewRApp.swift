@@ -80,7 +80,11 @@ final class ViewModel: ObservableObject {
     private struct WeakWeb { weak var v: WKWebView? }
 
     init() {
-        transport.onStatus = { [weak self] s in self?.status = s; GvLog.log("usb: " + s) }
+        transport.onStatus = { [weak self] s in
+            // The "No MFi accessory connected. Plug the phone into the goggles." line is not shown (still logged).
+            self?.status = s.hasPrefix("No MFi accessory connected") ? "" : s
+            GvLog.log("usb: " + s)
+        }
         transport.onData = { [weak self] data in
             guard let self = self else { return }
             self.lastUsb = Date()
@@ -186,6 +190,24 @@ final class ViewModel: ObservableObject {
         withTransaction(t) { arrowAtRest = false }
     }
 
+    /// The stage height changes when the head bar is hidden / shown. SwiftUI resizes the video view and the web views,
+    /// but they do not always pick the new size up until the next rotation, so nudge them: a layout pass and a
+    /// `resize` event for the pages (map box, radar, lower panel), now and once more shortly after.
+    func relayoutSoon() {
+        for d in [0.05, 0.35] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
+                guard let self = self else { return }
+                let js = "window.dispatchEvent(new Event('resize'))"
+                for p in self.panels { p.v?.setNeedsLayout(); p.v?.evaluateJavaScript(js) }
+                self.mapWeb?.setNeedsLayout()
+                self.mapWeb?.evaluateJavaScript(js)
+                for sc in UIApplication.shared.connectedScenes {
+                    for w in (sc as? UIWindowScene)?.windows ?? [] { w.setNeedsLayout(); w.layoutIfNeeded() }
+                }
+            }
+        }
+    }
+
     /// APK `GvrArrow.click`: the chevron was tapped -> head bar back, stage back to its normal height.
     func showHead() {
         hideArrowNow()
@@ -222,7 +244,7 @@ final class ViewModel: ObservableObject {
         let sz = size.isEmpty ? "--" : size
         let br = mbps > 0 ? String(format: "Bitrate: %.1f Mbps", mbps) : "Bitrate: --"
         let fp = hasVideo ? String(format: "FPS: %.1f fps", fps) : "FPS: --"
-        return [status, "Stream: " + sz, br, fp].joined(separator: "\n")
+        return [status, "Stream: " + sz, br, fp].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     /// APK GvrHome.camText(): Resolution / ISO / Shutter lines decoded from the goggles' camera messages.
@@ -303,7 +325,7 @@ struct VideoView: UIViewRepresentable {
         pipeline.layer = v.displayLayer
         return v
     }
-    func updateUIView(_ uiView: DisplayView, context: Context) {}
+    func updateUIView(_ uiView: DisplayView, context: Context) { uiView.setNeedsLayout() }
 }
 
 struct ShareSheet: UIViewControllerRepresentable {
@@ -319,7 +341,7 @@ struct DonateView: View {
     @Environment(\.presentationMode) private var pm
     var body: some View {
         VStack(spacing: 16) {
-            Text("Support GoggleView").font(.headline)
+            Text("Support GoggleView R").font(.headline)
             if let p = Bundle.main.path(forResource: "donate_qris", ofType: "png", inDirectory: "Web"),
                let img = UIImage(contentsOfFile: p) {
                 Image(uiImage: img).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(10)
@@ -528,7 +550,13 @@ struct ContentView: View {
             }
             .frame(width: w, height: h)
             .onAppear { vm.landscape = land }
-            .onChange(of: land) { vm.landscape = $0 }
+            .onChange(of: land) { isLand in
+                vm.landscape = isLand
+                // Back to portrait cancels the hidden head bar (the up arrow has to be tapped again in landscape).
+                if !isLand { vm.showHead() }
+                vm.relayoutSoon()
+            }
+            .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
         }
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs)
