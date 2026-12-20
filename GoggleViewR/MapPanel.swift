@@ -86,7 +86,12 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "saveMap": if let s = a as? String { UserDefaults.standard.set(s, forKey: "gvmap_saved") }
         case "unsave": UserDefaults.standard.removeObject(forKey: "gvmap_saved")
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
-        case "fs": DispatchQueue.main.async { self.vm?.mapFs = (a as? Bool) ?? false }
+        case "fs":
+            let on = (a as? Bool) ?? false
+            DispatchQueue.main.async {
+                self.vm?.mapFs = on
+                if !on { self.vm?.setVideoFs(false) }     // "<" = back to the main menu, not to a fullscreen video
+            }
         case "boxRect":
             if let r = a as? [NSNumber], r.count == 4 {
                 let rect = CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue)

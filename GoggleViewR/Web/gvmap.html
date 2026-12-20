@@ -690,8 +690,10 @@ body.fs #dtap{display:none!important}
 #sl span{white-space:nowrap}
 #bBar{display:none;position:absolute;z-index:1001;left:50%;bottom:12px;transform:translateX(-50%);gap:28px}
 body.fs #bBar{display:flex}
-#bSave,#bDisc{padding:9px 18px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
+#bSave,#bDisc,#bBk{padding:9px 18px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
 #bDisc{color:#ff6b6b;border-color:#ff6b6b;margin-left:40px}
+#bBk{margin-left:12px;padding:9px 22px;font-size:20px;line-height:20px}
+@media (max-width:420px){#bBar{gap:10px}#bDisc{margin-left:14px}#bBk{margin-left:6px}}
 #bDisc.off{color:#777;border-color:#555;opacity:.6;pointer-events:none}
 #dlg{display:none;position:absolute;z-index:2000;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center}
 #dlgp{background:#222;border:1px solid #FFA500;border-radius:6px;padding:18px;max-width:80%;color:#fff;text-align:center;font-size:15px}
@@ -717,7 +719,7 @@ body.split #grip,body.split #bTr,body.split #sl{display:none!important}
 body.split #box{border-radius:0}
 #bBack{display:none}
 body.fs #bBack{display:none!important}
-#bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bRep.pr,#bTr.pr,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
+#bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bBk.pr,#bRep.pr,#bTr.pr,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bBk:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
 #bDisc.off.pr,#bDisc.off:active{background:rgba(0,0,0,.75)}
 </style></head><body class="idle">
 <div id="box">
@@ -731,7 +733,7 @@ body.fs #bBack{display:none!important}
   <div id="bTr" class="btn" title="Map transparency"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3A9 9 0 0 0 12 21Z" fill="currentColor"/></svg></div>
   <div id="bRep" class="btn" title="Replay before loss"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 4.8V19.2M18 4.8V19.2" stroke="currentColor" stroke-width="1"/><path d="M3.6 6.2h1.4v1.6H3.6zM3.6 9.6h1.4v1.6H3.6zM3.6 13h1.4v1.6H3.6zM3.6 16.4h1.4V18H3.6zM19 6.2h1.4v1.6H19zM19 9.6h1.4v1.6H19zM19 13h1.4v1.6H19zM19 16.4h1.4V18H19z" fill="currentColor"/><path transform="translate(4.8 5.4) scale(0.6)" d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" fill="currentColor"/></svg></div>
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
+  <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div><div id="bBk" title="Back to main menu">&lt;</div></div>
   <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. The position, flight path and clip stay on this phone until you exit the app, so you can press SAVE MAP again.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
   <div id="grip"></div>
 </div>
@@ -1271,7 +1273,7 @@ function endDrag(){
   if(drag){drag=null;box.classList.remove('moving');map.dragging.enable();save();saveUser();}
 }
 box.addEventListener('pointerdown',function(e){
-  if(e.target===grip||e.target===bCenter||e.target===bTrack||e.target===bPhone||e.target===bBack||e.target===bTr||e.target===bRep||e.target===bSave||e.target===bDisc||(e.target.closest&&e.target.closest('#dlg'))||(e.target.closest&&e.target.closest('.leaflet-control')))return;
+  if(e.target===grip||e.target===bCenter||e.target===bTrack||e.target===bPhone||e.target===bBack||e.target===bTr||e.target===bRep||e.target===bSave||e.target===bDisc||e.target===bBk||(e.target.closest&&e.target.closest('#dlg'))||(e.target.closest&&e.target.closest('.leaflet-control')))return;
   if(!e.isPrimary){if(lp&&lp.t){clearTimeout(lp.t);}lp=null;return;}
   lp={id:e.pointerId,x:e.clientX,y:e.clientY,t:setTimeout(startDrag,450)};
 },true);
@@ -1316,6 +1318,7 @@ bPhone.addEventListener('click',function(){
 });
 function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){toggleFs();}}
 bBack.addEventListener('click',goBack);
+document.getElementById('bBk').addEventListener('click',goBack);
 bTr.addEventListener('click',function(){slOn=!slOn;btns();slKick();});
 bTrack.addEventListener('click',function(){
   S.track=!S.track;

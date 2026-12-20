@@ -11,7 +11,9 @@
 | Permissions | `project.yml` -> Info.plist (location, local network, ATS local; v0.1.15 adds Fly's Bluetooth strings and `audio` / `bluetooth-central` background modes). `KeepAlive.swift` keeps the process alive in the background | done |
 | **WebRTC mode** (5-tap switch, address + QR, bitrate) | `WebRtcBroadcaster.swift`: HTTP+WebSocket server on :8080 serving `webrtc-viewer.html`, offer/answer/ice signaling like the APK, video via [stasel/WebRTC](https://github.com/stasel/WebRTC) SPM package | new, untested |
 | **Wi-Fi goggles receiver** (Goggles 3, auto-starts when the phone is on the goggles' 192.168.2.x Wi-Fi) | `WifiRx.swift` - port of `WifiRx`: session probe, ACK/NAK bitmap, fragment reassembly, ordered delivery into `H264Pipeline`. Format documented in `docs/GoggleView-WiFi-and-GPS-protocol.md` | new, untested on hardware |
-| Wi-Fi tuning panel (`wifi-panel.html`), clip recording/replay, rbl download | not ported | missing |
+| **Double-tap video -> fullscreen video, back; arrow to restore the head bar** (APK 0.1.13 `GvrDbl`, `GvrArrow`) | `GoggleViewRApp.swift` (`videoFs`, `GvOrientation`) | v0.1.19, untested on device |
+| **`<` back button in the fullscreen map** (same row as SAVE MAP / DISCARD) | `Web/gvmap.html` (`#bBk`) + `MapPanel.swift` | v0.1.19, untested on device |
+| Wi-Fi tuning panel (`wifi-panel.html`), clip recording/replay (Replay Before Loss), rbl download, feature menu, fullscreen 4:3->16:9 button, release notes/about, crash log | not ported - see `docs/APK-GAP-0.1.13.md` | missing |
 
 
 ## Notes

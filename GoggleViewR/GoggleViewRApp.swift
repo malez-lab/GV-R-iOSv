@@ -27,10 +27,23 @@ private final class TextCache {
     var gps: String { get { l.lock(); defer { l.unlock() }; return _gps } set { l.lock(); _gps = newValue; l.unlock() } }
 }
 
+/// Fullscreen video asks for landscape (APK: SCREEN_ORIENTATION_SENSOR_LANDSCAPE), leaving frees it again.
+/// Needs iOS 16+ (requestGeometryUpdate); on iOS 15 the video still goes fullscreen, rotate the phone by hand.
+enum GvOrientation {
+    static func request(landscape: Bool) {
+        guard #available(iOS 16.0, *) else { return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .allButUpsideDown
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+}
+
 final class ViewModel: ObservableObject {
     // UI state (mirrors GvrHome: head / stage / lower, `hid`, `full`)
     @Published var full = false
     @Published var headHidden = false
+    @Published var videoFs = false          // double-tap on the live video -> fullscreen video (APK GvrDbl)
+    @Published var arrowVisible = false     // chevron that brings the hidden head bar back (APK GvrArrow)
     @Published var landscape = false
     @Published var hasVideo = false
     @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split")
@@ -110,6 +123,40 @@ final class ViewModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             self?.tick()
         }
+    }
+
+    // MARK: fullscreen video (APK GvrDbl) / head-bar arrow (APK GvrArrow)
+
+    private var arrowWork: DispatchWorkItem?
+
+    /// Double-tap on the live video: fullscreen <-> main menu.
+    func toggleVideoFs() {
+        guard !mapFs else { return }
+        setVideoFs(!videoFs)
+    }
+
+    func setVideoFs(_ on: Bool) {
+        guard videoFs != on else { return }
+        videoFs = on
+        arrowWork?.cancel()
+        arrowVisible = false
+        GvOrientation.request(landscape: on)      // like the APK: fullscreen video turns the phone to landscape
+    }
+
+    /// Landscape + head bar hidden: a touch / drag on the stage shows the arrow for a moment.
+    func pokeArrow() {
+        guard landscape, headHidden, !videoFs, !mapFs else { return }
+        if !arrowVisible { arrowVisible = true }
+        arrowWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.arrowVisible = false }
+        arrowWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: w)
+    }
+
+    func showHead() {
+        arrowWork?.cancel()
+        arrowVisible = false
+        headHidden = false
     }
 
     // MARK: map / dialogs / update check (Bridge actions)
@@ -303,9 +350,10 @@ struct ContentView: View {
             let land = w > h
             let base = min(w * 9 / 16, h / 2)
             let stageH = (vm.headHidden && land) ? min(w * 9 / 16, h * 3 / 4) : base
-            let showHead = !vm.full && !(land && vm.headHidden)
+            let vfs = vm.videoFs
+            let showHead = !vm.full && !(land && vm.headHidden) && !vfs
             let headH: CGFloat = showHead ? 100 : 0
-            let stageShown: CGFloat = vm.full ? 0 : stageH
+            let stageShown: CGFloat = vfs ? h : (vm.full ? 0 : stageH)
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
             // right 35% of the video stage (portrait: only while a video feed exists).
             let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && (land || vm.hasVideo))
@@ -325,11 +373,26 @@ struct ContentView: View {
                             .allowsHitTesting(false)
                     }
                     .frame(height: stageShown).clipped()
-                    .onTapGesture(count: 2) { vm.headHidden.toggle() }
+                    .onTapGesture(count: 2) { vm.toggleVideoFs() }
+                    .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { _ in vm.pokeArrow() })
 
                     WebPanel(vm: vm, mode: "lower")
+                        .frame(height: vfs ? 0 : nil).clipped()
                 }
                 .frame(width: w, height: h)
+
+                if land && vm.headHidden && vm.arrowVisible && !vfs && !vm.mapFs {
+                    Button { vm.showHead() } label: {
+                        Image(systemName: "chevron.compact.down")
+                            .font(.system(size: 30, weight: .bold))
+                            .foregroundColor(Color(red: 1, green: 0.65, blue: 0))
+                            .frame(width: 64, height: 40)
+                            .background(Color.black.opacity(0.5))
+                            .clipShape(Capsule())
+                    }
+                    .position(x: w / 2, y: 26)
+                    .transition(.opacity)
+                }
 
                 MapPanel(vm: vm)
                     .frame(width: mapRect.width, height: mapRect.height)
@@ -341,6 +404,8 @@ struct ContentView: View {
             .onAppear { vm.landscape = land }
             .onChange(of: land) { vm.landscape = $0 }
         }
+        .ignoresSafeArea(edges: vm.videoFs ? .all : [])
+        .statusBarHidden(vm.videoFs)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {

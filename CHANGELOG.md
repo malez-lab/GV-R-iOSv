@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.19
+- Map: fullscreen map has a `<` button in the same row as SAVE MAP / DISCARD. It leaves the fullscreen map and goes back
+  to the main menu (also when the map was opened from the fullscreen video).
+- Video: double-tap the live video -> fullscreen live video (header, lower panel and status bar hidden, phone turned to
+  landscape on iOS 16+); double-tap again -> back to the main menu. Same behaviour as APK 0.1.13 (`GvrDbl`).
+  The map box on the right 35 % of the stage keeps its own double-tap (opens the fullscreen map).
+- Header bar: double-tap no longer hides / shows it (APK 0.1.13 uses it for fullscreen). In landscape, after the "up"
+  button hides the bar, touching or dragging on the video shows a chevron for 3 s; tap it to bring the bar back (APK `GvrArrow`).
+- `docs/APK-GAP-0.1.13.md`: what APK 0.1.13 still has that this port does not.
+
 ## 0.1.18
 - USB: FOUND THE CAUSE of the garbled / green picture. The goggles carry the H.264 video in wrapper frames with magic
   `55 CC 4A 57` (header `55 CC 4A 57 | len16 | 00 00`, up to 4096 payload bytes), next to the DUML frames
