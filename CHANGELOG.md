@@ -1,6 +1,19 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.57).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.58).
+
+## 0.1.58
+(app version stays 0.1.15)
+- **Launcher name**: `GoggleView R` (`CFBundleDisplayName`; the product / bundle name stays `GoggleViewR` so nothing in the build changes).
+- **Goggles flights, sync fix #4**: the log of the previous build (`GoggleViewR-log-20261222-204718.txt`) showed the scan answer
+  working (`scan /blackbox/flight_record/ -> /blackbox/info/list.json`) and the goggles starting to send `list.json` - as one
+  container of 6553 B holding 7 chunk frames, but cut into wrapper frames of 4096 B. The first wrapper frame has the 24-byte header
+  and 4072 B, the next one (2481 B, visible in the log as `tRecord_2026-12-17_...`) carries the rest with no header. The previous build
+  rejected the incomplete first part (`alt layout message not understood`), never acked a chunk, and the goggles gave up
+  (`rx 5D>02 type=40 id=2A 09 02 00 00 00`, then the app's 10 s timeout). Now `StreamDemux` reassembles a container across wrapper
+  frames and `DumlMsg.altFrames` unpacks every DUML frame in it, so the chunks reach the normal state machine (acks, MD5 check).
+  `tools/test_goggles_files.py` models it with the log's numbers (7 chunk frames, 6577 B cut as 4096 + 2481).
+Not tested on hardware.
 
 ## 0.1.57
 (app version stays 0.1.15)

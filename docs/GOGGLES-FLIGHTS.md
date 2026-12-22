@@ -40,6 +40,12 @@ Real sample (scan answer): container `2112adde 00000002 021d0000 0227c000 2a0000
 same state machine as any DUML frame. (The first version read the frame's first byte `0x55` as a payload status byte: "refused, code 85".)
 The first 12 containers are written to the log in full (`flights: rx alt layout ...`).
 
+**Containers longer than one wrapper frame.** The goggles cut wrapper frames at 4096 bytes. A file is sent as one container holding all its
+chunk frames end to end (`len` = their total, e.g. 6553 B for the 7 chunks of a 6427 B file); the first wrapper frame carries the 24-byte
+header and the first 4072 bytes, the next wrapper frame carries the remaining bytes **with no header at all** (log: `non-DUML payload
+(2481 B): 745265636f72645f...` = `tRecord_2026-12-17_...`). `StreamDemux` keeps the first part and appends the following non-DUML,
+non-video wrapper payloads until `24 + len` bytes are there, then delivers the container; `DumlMsg.altFrames` unpacks the frames.
+
 ## Which files
 
 A probe log of the goggles (all of `/blackbox/`, 1962 entries) shows two kinds of flight data:

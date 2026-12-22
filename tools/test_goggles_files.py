@@ -73,6 +73,49 @@ check("alt layout: embedded frame has valid CRCs, from 0x5D to 0x02, seq 0x2702,
 check("scan answer: 00 <n> <path> = /blackbox/info/list.json (the old parser read 0x55 as error code 85)",
       m["payload"][0] == 0 and m["payload"][2:2 + m["payload"][1]] == b"/blackbox/info/list.json")
 
+# --- a file (list.json, 6427 B) sent as ONE container of 7 chunk frames, cut into wrapper frames of 4096 bytes (real log numbers) ---
+def altframes(c):
+    assert c[:4] == bytes([0x21, 0x12, 0xAD, 0xDE])
+    end = min(len(c), 24 + struct.unpack("<I", c[20:24])[0]); i = 24; out = []
+    while i + 13 <= end and c[i] == 0x55:
+        L = c[i + 1] | (c[i + 2] & 3) << 8
+        if L < 13 or i + L > end: break
+        f = c[i:i + L]; assert crc8(f[:3]) == f[3] and crc16(f[:-2]) == f[-2] | f[-1] << 8
+        out.append(dict(type=f[8], id=f[10], payload=f[11:-2])); i += L
+    return out
+
+class Reasm:                       # model of StreamDemux: first wrapper frame has the header, the next ones carry the rest
+    def __init__(self): self.buf = b""; self.need = 0; self.out = []
+    def feed(self, p):
+        magic = p[:4] == bytes([0x21, 0x12, 0xAD, 0xDE])
+        if self.need and not magic and p[:1] != b"\x55":
+            self.buf += p
+            if len(self.buf) >= self.need:
+                self.out.append(self.buf[:self.need]); rest = self.buf[self.need:]; self.buf = b""; self.need = 0
+                if rest: self.feed(rest)
+            return
+        if magic:
+            total = 24 + struct.unpack("<I", p[20:24])[0]
+            if total > len(p): self.buf, self.need = p, total
+            else:
+                self.out.append(p[:total])
+                if len(p) > total: self.feed(p[total:])
+
+filedata = bytes((i * 13 + 7) & 0xFF for i in range(6427))
+frames = [frame(GO, 0x02, i + 1, 0x00, 0, 0x2A, bytes([4]) + struct.pack("<I", i) + filedata[i * 976:(i + 1) * 976]) for i in range((len(filedata) + 975) // 976)]
+body = b"".join(frames)
+check("7 chunk frames = 6553 bytes (6 x 994 + 589), as in the log", len(frames) == 7 and len(body) == 6553)
+cont = bytes.fromhex("2112adde00000002021d000001000000" + "2a000000") + struct.pack("<I", len(body)) + body
+check("container = 24 + 6553 = 6577 B, cut as 4096 + 2481", len(cont) == 6577 and len(cont[4096:]) == 2481)
+r = Reasm(); r.feed(cont[:4096])
+check("first wrapper frame alone is not delivered", r.out == [] and r.need == 6577)
+r.feed(cont[4096:])
+check("reassembled container is delivered whole", r.out == [cont])
+fr = altframes(r.out[0])
+check("all 7 chunk frames unpacked with valid CRCs, indices 0..6", [struct.unpack("<I", f["payload"][1:5])[0] for f in fr] == list(range(7)))
+check("chunk data re-joins to the original file (md5)", hashlib.md5(b"".join(f["payload"][5:] for f in fr)).digest() == hashlib.md5(filedata).digest())
+check("a DUML frame between the two halves is not mistaken for the continuation", (lambda x: (x.feed(cont[:4096]), x.feed(frame(GO, 2, 9, 0x40, 0, 0x2A, b"\x09\x02\0\0\0")), x.feed(cont[4096:]), x.out == [cont])[-1])(Reasm()))
+
 # --- file transfer model: 976-byte chunks, md5 of everything ---
 data = bytes((i * 7 + 3) & 0xFF for i in range(5000))
 chunks = [data[i:i + 976] for i in range(0, len(data), 976)]

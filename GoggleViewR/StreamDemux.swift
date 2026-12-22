@@ -29,6 +29,8 @@ final class StreamDemux {
     var onDuml: ((Data) -> Void)?
     /// v0.1.15: the goggles' second message layout (wrapper payload starting 21 12 AD DE), used for answers of the file service.
     var onDuss: ((Data) -> Void)?
+    private var dussBuf = [UInt8]()      // container being reassembled (it can span several wrapper frames)
+    private var dussNeed = 0
 
     // MARK: diagnostics (written to the log by AccessoryTransport)
 
@@ -161,14 +163,40 @@ final class StreamDemux {
             return
         }
 
+        let isDuss = payload.count >= 24 && payload[0] == 0x21 && payload[1] == 0x12 && payload[2] == 0xAD && payload[3] == 0xDE
+        // v0.1.15: the rest of a container that did not fit into one wrapper frame (the goggles cut at 4096 bytes: the first frame
+        // has the 24-byte header, the next one carries the remaining bytes with no header at all).
+        if dussNeed > 0, !isDuss, !Self.isDuml(payload) {
+            dussBuf += payload
+            wrappedOther += 1
+            if dussBuf.count >= dussNeed {
+                let msg = Array(dussBuf[0..<dussNeed])
+                let rest = Array(dussBuf[dussNeed...])
+                dussBuf.removeAll()
+                dussNeed = 0
+                onDuss?(Data(msg))
+                if !rest.isEmpty { handleWrapped(video: false, kind: kind, payload: rest) }
+            }
+            return
+        }
         if Self.isDuml(payload) {
             wrappedDuml += 1
             onDuml?(Data(payload))
             return
         }
-        if payload.count >= 24, payload[0] == 0x21, payload[1] == 0x12, payload[2] == 0xAD, payload[3] == 0xDE {
+        if isDuss {
             wrappedOther += 1
-            onDuss?(Data(payload))
+            dussBuf.removeAll()
+            dussNeed = 0
+            let total = 24 + (Int(payload[20]) | (Int(payload[21]) << 8) | (Int(payload[22]) << 16) | (Int(payload[23]) << 24))
+            if total > payload.count, total <= Self.maxWrapped {
+                dussBuf = payload
+                dussNeed = total
+            } else {
+                let n = min(total, payload.count)
+                onDuss?(Data(payload[0..<n]))
+                if payload.count > n { handleWrapped(video: false, kind: kind, payload: Array(payload[n...])) }
+            }
             return
         }
         if samples[kind] == nil {

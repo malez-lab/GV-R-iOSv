@@ -29,15 +29,23 @@ struct DumlMsg {
     }
 
     /// The goggles' second message layout, seen on the iPhone link as a wrapper payload (answers of the file service): a
-    /// 24-byte container around a complete DUML frame.
-    ///   21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32) | len (u32) | DUML frame
-    /// (the header repeats the addresses / seq / type / set / id of the frame inside; `len` is that frame's length).
-    init?(alt data: Data) {
+    /// 24-byte container around one or more complete DUML frames laid end to end.
+    ///   21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32) | len (u32) | DUML frames
+    /// (the header repeats the addresses / seq / type / set / id of the first frame; `len` is the total length of all frames,
+    /// 6553 for a 7-chunk file). The container can be longer than one wrapper frame: StreamDemux reassembles it.
+    static func altFrames(_ data: Data) -> [DumlMsg] {
         let b = [UInt8](data)
-        guard b.count >= 24 + 13, b[0] == 0x21, b[1] == 0x12, b[2] == 0xAD, b[3] == 0xDE else { return nil }
-        let n = gvReadLE32(b, 20)
-        guard n >= 13, 24 + n <= b.count else { return nil }
-        self.init(Data(b[24..<(24 + n)]))
+        guard b.count >= 24 + 13, b[0] == 0x21, b[1] == 0x12, b[2] == 0xAD, b[3] == 0xDE else { return [] }
+        let end = min(b.count, 24 + gvReadLE32(b, 20))
+        var out = [DumlMsg]()
+        var i = 24
+        while i + 13 <= end, b[i] == 0x55 {
+            let len = Int(b[i + 1]) | (Int(b[i + 2] & 3) << 8)
+            guard len >= 13, i + len <= end else { break }
+            if let m = DumlMsg(Data(b[i..<(i + len)])) { out.append(m) }
+            i += len
+        }
+        return out
     }
 }
 
@@ -266,11 +274,9 @@ final class GogglesFileClient {
             altLogged += 1
             GvLog.log("flights: rx alt layout (\(data.count) B) \(GogglesFlightTrackDecoder.hex(Array(data.prefix(96))))")
         }
-        guard let m = DumlMsg(alt: data) else {
-            GvLog.log("flights: alt layout message not understood")
-            return
-        }
-        handle(m, alt: true)
+        let frames = DumlMsg.altFrames(data)
+        if frames.isEmpty { GvLog.log("flights: alt layout message not understood (\(data.count) B)"); return }
+        for m in frames { handle(m, alt: true) }
     }
 
     private func handle(_ m: DumlMsg, alt: Bool) {
