@@ -9,6 +9,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Protocol self-test (StreamDemux / H.264 access-unit model)
         run: python3 tools/test_demux.py
+      - name: Camera-settings decoder self-test
+        run: python3 tools/test_camera.py
+      - name: Goggles model table self-test
+        run: python3 tools/test_goggles_model.py
+      - name: Goggles file service self-test
+        run: python3 tools/test_goggles_files.py
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
