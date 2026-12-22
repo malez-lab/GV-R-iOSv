@@ -28,21 +28,16 @@ struct DumlMsg {
         payload = Array(b[11..<(len - 2)])
     }
 
-    /// The goggles' second message layout, seen on the iPhone link as a wrapper payload (answers of the file service):
-    ///   21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32) | len (u32) | payload
-    /// An address byte is type | index << 5, so 02 1D = 0x5D (goggles service) and 00 02 = 0x02 (the phone).
+    /// The goggles' second message layout, seen on the iPhone link as a wrapper payload (answers of the file service): a
+    /// 24-byte container around a complete DUML frame.
+    ///   21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32) | len (u32) | DUML frame
+    /// (the header repeats the addresses / seq / type / set / id of the frame inside; `len` is that frame's length).
     init?(alt data: Data) {
         let b = [UInt8](data)
-        guard b.count >= 24, b[0] == 0x21, b[1] == 0x12, b[2] == 0xAD, b[3] == 0xDE else { return nil }
+        guard b.count >= 24 + 13, b[0] == 0x21, b[1] == 0x12, b[2] == 0xAD, b[3] == 0xDE else { return nil }
         let n = gvReadLE32(b, 20)
-        guard n >= 0, 24 + n <= b.count else { return nil }
-        dst = b[7] | (b[6] << 5)
-        src = b[9] | (b[8] << 5)
-        seq = UInt16(b[12]) | (UInt16(b[13]) << 8)
-        type = b[14]
-        set = b[15]
-        id = b[16]
-        payload = Array(b[24..<(24 + n)])
+        guard n >= 13, 24 + n <= b.count else { return nil }
+        self.init(Data(b[24..<(24 + n)]))
     }
 }
 

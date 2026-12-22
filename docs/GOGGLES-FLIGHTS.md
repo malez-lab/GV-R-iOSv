@@ -26,17 +26,19 @@ Sender: `0x0A` (PC) on the raw USB bulk interface (Mac capture, Android probe); 
 
 ## Second message layout (iPhone link)
 
-Over the MFi `logiclink` pipe the goggles answer some requests (the `0x2A` file service) not as DUML but as a wrapper payload
-that starts with `21 12 AD DE`:
+Over the MFi `logiclink` pipe the goggles answer some requests (the `0x2A` file service) inside a 24-byte container that is the wrapper
+payload (it starts with `21 12 AD DE`) around a **complete DUML frame**:
 
 ```
-21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32 LE) | len (u32 LE) | payload
+21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32 LE) | len (u32 LE) | DUML frame (len bytes)
 ```
 
-An address byte is `type | index << 5` (`02 1D` = `0x5D`, `00 02` = `0x02`). The first sample, 63 bytes after the scan request, decoded
-to: from `0x5D` to `0x02`, seq `0x2702` (the scan request's own seq), type `C0`, id `2A`, 39 payload bytes. `StreamDemux.onDuss` hands these
-to `GogglesFileClient`, which turns them into the same message structure as a DUML frame (`DumlMsg(alt:)`) and runs them through the
-same state machine. The first 12 are written to the log in full (`flights: rx alt layout ...`).
+The header repeats the addresses (`type | index << 5`: `02 1D` = `0x5D`, `00 02` = `0x02`), seq, type, set and id of the frame inside.
+Real sample (scan answer): container `2112adde 00000002 021d0000 0227c000 2a000000 27000000` + frame
+`55 27 04 15 5d 02 0227 c0 00 2a 00 18 "/blackbox/info/list.json" 4673` = from `0x5D` to `0x02`, seq `0x2702`, type `C0`, payload `00 18 <path>`.
+`StreamDemux.onDuss` hands the container to `GogglesFileClient`, which unwraps it (`DumlMsg(alt:)`) and runs the frame through the
+same state machine as any DUML frame. (The first version read the frame's first byte `0x55` as a payload status byte: "refused, code 85".)
+The first 12 containers are written to the log in full (`flights: rx alt layout ...`).
 
 ## Which files
 

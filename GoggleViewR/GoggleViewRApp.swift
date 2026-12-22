@@ -1,4 +1,6 @@
 import AVFoundation
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -570,31 +572,32 @@ struct DonateView: View {
     }
 }
 
-/// The WebRTC address QR pop up: the QR page with a close button above it (the sheet could only be swiped away before).
-struct QrSheet: View {
+/// The WebRTC address QR pop up, built exactly like DonateView: title, QR on a white rounded card, Close.
+struct QrDialog: View {
     let text: String
-    let onClose: () -> Void
+    @Environment(\.presentationMode) private var pm
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button(action: onClose) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
-                        Text("Close").font(.system(size: 15, weight: .bold))
-                    }
-                    .foregroundColor(Color(red: 1.0, green: 0.643, blue: 0.0))
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 1.0, green: 0.643, blue: 0.0), lineWidth: 1))
-                }
-                .accessibilityLabel("Close")
+        VStack(spacing: 16) {
+            Text("WebRTC Address").font(.headline)
+            if let img = Self.qrImage(text) {
+                Image(uiImage: img).interpolation(.none).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(10)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 12)
-            QrView(text: text)
+            Text(text).font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
+            Text("Scan on the same Wi-Fi").font(.footnote).foregroundColor(.secondary)
+            Button("Close") { pm.wrappedValue.dismiss() }
         }
-        .background(Color.black.ignoresSafeArea())
+        .padding()
+    }
+
+    /// QR code of `s` as a crisp bitmap (CoreImage), 10 pixels per module.
+    static func qrImage(_ s: String) -> UIImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(s.utf8)
+        f.correctionLevel = "M"
+        guard let out = f.outputImage else { return nil }
+        let big = out.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        guard let cg = CIContext().createCGImage(big, from: big.extent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }
 
@@ -917,7 +920,7 @@ struct ContentView: View {
         .sheet(item: $vm.sheet) { s in
             switch s {
             case .donate: DonateView()
-            case .qr(let t): QrSheet(text: t, onClose: { vm.sheet = nil })
+            case .qr(let t): QrDialog(text: t)
             case .share(let u): ShareSheet(url: u)
             }
         }

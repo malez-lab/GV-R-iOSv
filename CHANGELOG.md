@@ -1,6 +1,18 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.55).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.56).
+
+## 0.1.56
+(app version stays 0.1.15)
+- **WebRTC address QR pop up now looks exactly like the Donate pop up** (`QrDialog`, same structure as `DonateView`): headline title,
+  the QR on a white padded rounded card, the address and hint as footnotes, and the plain **Close** button. The QR is drawn natively
+  (CoreImage) instead of in a web view.
+- **Goggles flights, sync fix #3**: the log of the previous build (`GoggleViewR-log-20261222-165437.txt`) showed the goggles *did* answer
+  the directory scan - `rx(alt) 5D>02 type=C0 id=2A len=39 552704155d02...` - but the client reported "refused (code 85)". Reason: the
+  24-byte `21 12 AD DE` container holds a **complete DUML frame** (it starts with `55`), and the first version read that `0x55` as the
+  status byte. `DumlMsg(alt:)` now unwraps the embedded frame, so the scan answer is `00 18 /blackbox/info/list.json` as expected.
+  `tools/test_goggles_files.py` decodes the real sample (CRCs, addresses, path).
+Not tested on hardware.
 
 ## 0.1.55
 (app version stays 0.1.15)

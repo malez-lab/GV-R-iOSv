@@ -57,16 +57,21 @@ check("digest ack", frame(PH, GO, 0x00e9, 0x80, 0, 0x2A, bytes([0])).hex() == "5
 f2 = frame(0x02, GO, 0x2800, 0x40, 0, 0xEA, bytes([0x0A, 1, 1]))
 check("export enter as 0x02 is a valid DUML frame", f2[4] == 0x02 and crc8(f2[:3]) == f2[3] and crc16(f2[:-2]) == f2[-2] | f2[-1] << 8)
 
-# --- the goggles' second message layout (iPhone link), first 24 bytes taken from a real app log ---
+# --- the goggles' second message layout (iPhone link): 24-byte container + a complete DUML frame, from a real app log ---
 def parse_alt(b):
     assert b[:4] == bytes([0x21, 0x12, 0xAD, 0xDE])
     n = struct.unpack("<I", b[20:24])[0]
-    return dict(dst=b[7] | (b[6] << 5), src=b[9] | (b[8] << 5), seq=b[12] | b[13] << 8, type=b[14], set=b[15], id=b[16], payload=b[24:24 + n])
-hdr = bytes.fromhex("2112adde00000002021d00000227c0002a00000027000000")
-m = parse_alt(hdr + bytes(39))
-check("alt layout: from 0x5D to 0x02", m["src"] == 0x5D and m["dst"] == 0x02)
-check("alt layout: seq 0x2702 (= the scan request that was sent), type C0, set 00, id 2A", (m["seq"], m["type"], m["set"], m["id"]) == (0x2702, 0xC0, 0, 0x2A))
-check("alt layout: payload length 39 = 63 B total", len(m["payload"]) == 39 and len(hdr) + 39 == 63)
+    f = b[24:24 + n]
+    assert len(f) == n and f[0] == 0x55 and crc8(f[:3]) == f[3] and crc16(f[:-2]) == f[-2] | f[-1] << 8
+    return dict(src=f[4], dst=f[5], seq=f[6] | f[7] << 8, type=f[8], set=f[9], id=f[10], payload=f[11:-2], n=n)
+alt = bytes.fromhex("2112adde00000002021d00000227c0002a00000027000000"
+                    "552704155d020227c0002a00182f626c61636b626f782f696e666f2f6c6973742e6a736f6e4673")
+m = parse_alt(alt)
+check("alt layout: container is 24 bytes + a 39-byte DUML frame (63 B in the log)", len(alt) == 63 and m["n"] == 39)
+check("alt layout: embedded frame has valid CRCs, from 0x5D to 0x02, seq 0x2702, type C0, id 2A",
+      (m["src"], m["dst"], m["seq"], m["type"], m["set"], m["id"]) == (0x5D, 0x02, 0x2702, 0xC0, 0, 0x2A))
+check("scan answer: 00 <n> <path> = /blackbox/info/list.json (the old parser read 0x55 as error code 85)",
+      m["payload"][0] == 0 and m["payload"][2:2 + m["payload"][1]] == b"/blackbox/info/list.json")
 
 # --- file transfer model: 976-byte chunks, md5 of everything ---
 data = bytes((i * 7 + 3) & 0xFF for i in range(5000))
