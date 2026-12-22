@@ -491,8 +491,10 @@ final class ViewModel: ObservableObject {
 
         // APK `MainActivity.I0`: "Source: " + detected model, or "DJI Goggles" when unknown.
         let usbSource = "Source: " + (gogglesModel ?? GogglesModel.generic)
+        // v0.1.15: the model is shown as soon as the goggles are detected (accessory open or model known), even with no live video.
+        let detected = gogglesModel != nil || transport.hasLink
         let state: [String: Any] = [
-            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : "Source: None",
+            "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : (detected ? usbSource : "Source: None"),
             "video": videoText(),
             "cam": cam,
             "land": landscape,
@@ -565,6 +567,34 @@ struct DonateView: View {
             Button("Close") { pm.wrappedValue.dismiss() }
         }
         .padding()
+    }
+}
+
+/// The WebRTC address QR pop up: the QR page with a close button above it (the sheet could only be swiped away before).
+struct QrSheet: View {
+    let text: String
+    let onClose: () -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button(action: onClose) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold))
+                        Text("Close").font(.system(size: 15, weight: .bold))
+                    }
+                    .foregroundColor(Color(red: 1.0, green: 0.643, blue: 0.0))
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 1.0, green: 0.643, blue: 0.0), lineWidth: 1))
+                }
+                .accessibilityLabel("Close")
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            QrView(text: text)
+        }
+        .background(Color.black.ignoresSafeArea())
     }
 }
 
@@ -887,7 +917,7 @@ struct ContentView: View {
         .sheet(item: $vm.sheet) { s in
             switch s {
             case .donate: DonateView()
-            case .qr(let t): QrView(text: t).background(Color.black.ignoresSafeArea())
+            case .qr(let t): QrSheet(text: t, onClose: { vm.sheet = nil })
             case .share(let u): ShareSheet(url: u)
             }
         }

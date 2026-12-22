@@ -1,6 +1,20 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.54).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.55).
+
+## 0.1.55
+(app version stays 0.1.15)
+- **WebRTC address QR pop up**: a **Close** button above the QR (`QrSheet`); the sheet could only be swiped away before.
+- **Stats source**: the goggles model is shown as `Source: <model>` as soon as the goggles are detected (accessory open or model
+  known), even with no live video. It was `Source: None` until video flowed. The generic name is shown until the DUML identity
+  gives the exact model (e.g. `DJI Goggles 3`).
+- **Goggles flights, sync fix #2**: the log of the previous build (`GoggleViewR-log-20261222-142327.txt`) showed the export command
+  answered (`rx 5D>02 type=C0 id=EA`) but every directory scan timing out - while one 63-byte non-DUML wrapper payload arrived
+  24 ms after each scan. It is the goggles' answer in a second message layout (`21 12 AD DE ...`: from `0x5D`, to `0x02`, seq `0x2702`
+  = the scan's seq, type `C0`, id `2A`), which the client ignored. It is now decoded (`StreamDemux.onDuss`, `DumlMsg(alt:)`) and runs through
+  the same state machine; the scan answer also falls back to the first `/...` string in the payload. The first 12 such messages are
+  logged in full (`flights: rx alt layout ...`) in case the layout differs for file data. See `docs/GOGGLES-FLIGHTS.md`.
+Not tested on hardware.
 
 ## 0.1.54
 **Goggles flights: fix for "The goggles stopped answering"** (app version stays 0.1.15). The app log of a real run

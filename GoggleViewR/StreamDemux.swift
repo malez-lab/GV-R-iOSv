@@ -27,6 +27,8 @@ final class StreamDemux {
 
     var onVideo: ((Data) -> Void)?
     var onDuml: ((Data) -> Void)?
+    /// v0.1.15: the goggles' second message layout (wrapper payload starting 21 12 AD DE), used for answers of the file service.
+    var onDuss: ((Data) -> Void)?
 
     // MARK: diagnostics (written to the log by AccessoryTransport)
 
@@ -162,6 +164,11 @@ final class StreamDemux {
         if Self.isDuml(payload) {
             wrappedDuml += 1
             onDuml?(Data(payload))
+            return
+        }
+        if payload.count >= 24, payload[0] == 0x21, payload[1] == 0x12, payload[2] == 0xAD, payload[3] == 0xDE {
+            wrappedOther += 1
+            onDuss?(Data(payload))
             return
         }
         if samples[kind] == nil {

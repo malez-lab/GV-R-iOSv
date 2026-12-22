@@ -27,6 +27,23 @@ struct DumlMsg {
         id = b[10]
         payload = Array(b[11..<(len - 2)])
     }
+
+    /// The goggles' second message layout, seen on the iPhone link as a wrapper payload (answers of the file service):
+    ///   21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32) | len (u32) | payload
+    /// An address byte is type | index << 5, so 02 1D = 0x5D (goggles service) and 00 02 = 0x02 (the phone).
+    init?(alt data: Data) {
+        let b = [UInt8](data)
+        guard b.count >= 24, b[0] == 0x21, b[1] == 0x12, b[2] == 0xAD, b[3] == 0xDE else { return nil }
+        let n = gvReadLE32(b, 20)
+        guard n >= 0, 24 + n <= b.count else { return nil }
+        dst = b[7] | (b[6] << 5)
+        src = b[9] | (b[8] << 5)
+        seq = UInt16(b[12]) | (UInt16(b[13]) << 8)
+        type = b[14]
+        set = b[15]
+        id = b[16]
+        payload = Array(b[24..<(24 + n)])
+    }
 }
 
 enum DumlBuilder {
@@ -148,7 +165,11 @@ final class GogglesFileClient {
     // MARK: lifecycle
 
     func start() {
-        transport.onDumlTap = { [weak self] d in self?.handle(d) }
+        transport.onDumlTap = { [weak self] d in
+            guard let m = DumlMsg(d) else { return }
+            self?.handle(m, alt: false)
+        }
+        transport.onDussTap = { [weak self] d in self?.handleAlt(d) }
         ownsTap = true
         tick?.invalidate()
         tick = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.onTick() }
@@ -157,7 +178,7 @@ final class GogglesFileClient {
     func stop() {
         tick?.invalidate()
         tick = nil
-        if ownsTap { transport.onDumlTap = nil; ownsTap = false }     // a newer client may own the tap by now
+        if ownsTap { transport.onDumlTap = nil; transport.onDussTap = nil; ownsTap = false }     // a newer client may own the tap by now
         keepalive = false
         if let o = op { op = nil; finish(o, .failure(GogglesFileError.cancelled)) }
         if let d = enterDone { enterDone = nil; d(.failure(GogglesFileError.cancelled)) }
@@ -185,6 +206,7 @@ final class GogglesFileClient {
         enterCandidates = [0x02, 0x0A]
         seen.removeAll()
         rxLogged = 0
+        altLogged = 0
         tryEnter()
     }
 
@@ -242,14 +264,27 @@ final class GogglesFileClient {
 
     // MARK: incoming frames
 
-    private func handle(_ data: Data) {
-        guard let m = DumlMsg(data) else { return }
-        seen[String(format: "%02X>%02X s%02X i%02X", m.src, m.dst, m.set, m.id), default: 0] += 1
+    private var altLogged = 0
+
+    private func handleAlt(_ data: Data) {
+        if altLogged < 12 {
+            altLogged += 1
+            GvLog.log("flights: rx alt layout (\(data.count) B) \(GogglesFlightTrackDecoder.hex(Array(data.prefix(96))))")
+        }
+        guard let m = DumlMsg(alt: data) else {
+            GvLog.log("flights: alt layout message not understood")
+            return
+        }
+        handle(m, alt: true)
+    }
+
+    private func handle(_ m: DumlMsg, alt: Bool) {
+        seen[String(format: "%@%02X>%02X s%02X i%02X", alt ? "alt " : "", m.src, m.dst, m.set, m.id), default: 0] += 1
         // first frames of the export / file service (or from the service address): shown in the log to learn the addressing
         if rxLogged < 30, m.src == Self.goggles || m.id == 0xEA || (m.id == 0x2A && m.set == 0) {
             rxLogged += 1
-            GvLog.log(String(format: "flights: rx %02X>%02X type=%02X set=%02X id=%02X seq=%04X len=%d %@", m.src, m.dst, m.type, m.set, m.id,
-                             m.seq, m.payload.count, GogglesFlightTrackDecoder.hex(Array(m.payload.prefix(16)))))
+            GvLog.log(String(format: "flights: rx%@ %02X>%02X type=%02X set=%02X id=%02X seq=%04X len=%d %@", alt ? "(alt)" : "", m.src, m.dst, m.type, m.set, m.id,
+                             m.seq, m.payload.count, GogglesFlightTrackDecoder.hex(Array(m.payload.prefix(24)))))
         }
         guard m.src == Self.goggles, m.set == 0 else { return }
 
@@ -271,8 +306,14 @@ final class GogglesFileClient {
             scanDone = nil
             let p = m.payload
             if let code = p.first, code != 0 { d(.failure(GogglesFileError.refused(Int(code)))); return }
-            guard p.count >= 2, p.count >= 2 + Int(p[1]) else { d(.failure(GogglesFileError.bad("bad scan answer"))); return }
-            d(.success(String(decoding: p[2..<(2 + Int(p[1]))], as: UTF8.self)))
+            // normal layout: 00 <n> <path>; otherwise the first "/..." string in the payload
+            if p.count >= 3, p[2] == 0x2F, p.count >= 2 + Int(p[1]) {
+                d(.success(String(decoding: p[2..<(2 + Int(p[1]))], as: UTF8.self)))
+            } else if let at = p.firstIndex(of: 0x2F) {
+                d(.success(String(decoding: p[at...].prefix(while: { $0 != 0 }), as: UTF8.self)))
+            } else {
+                d(.failure(GogglesFileError.bad("bad scan answer")))
+            }
             return
         }
         guard m.id == 0x2A, let o = op else { return }

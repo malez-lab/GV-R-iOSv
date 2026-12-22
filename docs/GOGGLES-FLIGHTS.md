@@ -24,6 +24,20 @@ Sender: `0x0A` (PC) on the raw USB bulk interface (Mac capture, Android probe); 
 | goggles -> phone | `40` | `2A` | `03 <md5 16 B>` | end of file; MD5 of all data bytes (checked: 46 of 46 files in the capture) |
 | phone -> goggles | `80` | `2A` | `00` | ack of the digest, same seq |
 
+## Second message layout (iPhone link)
+
+Over the MFi `logiclink` pipe the goggles answer some requests (the `0x2A` file service) not as DUML but as a wrapper payload
+that starts with `21 12 AD DE`:
+
+```
+21 12 AD DE | 00 00 <dst idx> <dst type> | <src idx> <src type> 00 00 | seq lo hi | type | set | id (u32 LE) | len (u32 LE) | payload
+```
+
+An address byte is `type | index << 5` (`02 1D` = `0x5D`, `00 02` = `0x02`). The first sample, 63 bytes after the scan request, decoded
+to: from `0x5D` to `0x02`, seq `0x2702` (the scan request's own seq), type `C0`, id `2A`, 39 payload bytes. `StreamDemux.onDuss` hands these
+to `GogglesFileClient`, which turns them into the same message structure as a DUML frame (`DumlMsg(alt:)`) and runs them through the
+same state machine. The first 12 are written to the log in full (`flights: rx alt layout ...`).
+
 ## Which files
 
 A probe log of the goggles (all of `/blackbox/`, 1962 entries) shows two kinds of flight data:

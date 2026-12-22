@@ -37,6 +37,8 @@ final class AccessoryTransport: NSObject, StreamDelegate {
     /// v0.1.15: second listener for complete DUML frames (the goggles file service, see GogglesFileClient).
     /// `onAux` stays reserved for the ViewModel.
     var onDumlTap: ((Data) -> Void)?
+    /// v0.1.15: same for the goggles' second message layout (see StreamDemux.onDuss).
+    var onDussTap: ((Data) -> Void)?
 
     /// Bytes forwarded to `onData` (i.e. video-source bytes only).
     private(set) var totalBytes = 0
@@ -166,6 +168,7 @@ final class AccessoryTransport: NSObject, StreamDelegate {
             }
             let ch = Channel(proto: proto, session: s, input: input, output: output)
             ch.demux.onDuml = { [weak self] d in self?.onAux?(d); self?.onDumlTap?(d) }
+            ch.demux.onDuss = { [weak self] d in self?.onDussTap?(d) }
             ch.demux.onVideo = { [weak self, weak ch] v in
                 guard let self = self, let ch = ch else { return }
                 self.handleVideo([UInt8](v), from: ch)
