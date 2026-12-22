@@ -2,9 +2,21 @@ name: Build unsigned IPA
 on:
   push:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner. Pick another one when GitHub has no free macOS machine (\"job was not acquired by Runner of type hosted\")"
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-26
+          - macos-26-intel
 jobs:
   build:
-    runs-on: macos-15
+    # push builds use macos-15; a manual run can choose the runner above
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Protocol self-test (StreamDemux / H.264 access-unit model)
