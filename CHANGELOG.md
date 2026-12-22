@@ -1,6 +1,19 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.53).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.54).
+
+## 0.1.54
+**Goggles flights: fix for "The goggles stopped answering"** (app version stays 0.1.15). The app log of a real run
+(`GoggleViewR-log-20261222-135829.txt`) showed the MFi link up and DUML flowing, but the export command never got an answer.
+Cause: the export / file requests were sent as `0x0A` (the PC address of the USB captures, which went over the raw USB bulk
+interface), while on the iPhone's `com.dji.logiclink` link every packet that works is sent as `0x02` (mobile app) and the
+goggles push to `0x02`. So the answer went to the wrong port, or the request was ignored.
+- The export command is now sent as `0x02` first, then as `0x0A` (3 s each); the address that is answered is used for the
+  scan and the file reads. The receiver stays `0x5D`.
+- New log lines (Save log): `flights: export enter, src=.. dst=..`, `flights: rx <src>><dst> type set id payload` for the first
+  30 export / file-service frames, and - when nothing answers - `no answer ... DUML frames seen: <src>><dst> s<set> i<id> xN ...`
+  (a summary of every DUML frame the goggles sent), so a failed run shows what the goggles use on this link.
+Not tested on hardware.
 
 ## 0.1.53
 **Goggles flights now read the flight records** (app version stays 0.1.15). A probe log of the goggles (`goggles_probe_*.txt`)

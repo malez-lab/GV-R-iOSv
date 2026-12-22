@@ -53,6 +53,10 @@ check("progress ack (chunk 0x72)", frame(PH, GO, 0, 0x80, 0, 0x2A, bytes([0]) + 
 check("directory scan request (06)", frame(PH, GO, 0x2792, 0x40, 0, 0x2A, bytes([6, 17]) + b"/blackbox/system/").hex() == "5520047b0a5d922740002a06112f626c61636b626f782f73797374656d2f1fab")
 check("digest ack", frame(PH, GO, 0x00e9, 0x80, 0, 0x2A, bytes([0])).hex() == "550e04660a5de90080002a009a7f")
 
+# --- the same frames sent as the mobile app (0x02), as on the iPhone link ---
+f2 = frame(0x02, GO, 0x2800, 0x40, 0, 0xEA, bytes([0x0A, 1, 1]))
+check("export enter as 0x02 is a valid DUML frame", f2[4] == 0x02 and crc8(f2[:3]) == f2[3] and crc16(f2[:-2]) == f2[-2] | f2[-1] << 8)
+
 # --- file transfer model: 976-byte chunks, md5 of everything ---
 data = bytes((i * 7 + 3) & 0xFF for i in range(5000))
 chunks = [data[i:i + 976] for i in range(0, len(data), 976)]

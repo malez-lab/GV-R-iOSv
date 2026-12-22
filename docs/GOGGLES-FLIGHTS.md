@@ -6,8 +6,9 @@ the app is closed.
 
 ## Wire protocol (decoded from a USB capture of DJI Fly exporting the goggles' logs)
 
-Frames are normal DUML (`55 len ver crc8 src dst seq(LE) type set id payload crc16`), phone `0x0A` -> goggles `0x5D`,
-command set `0x00`. On the MFi `logiclink` pipe they are wrapped like every other packet (`55 CC 49 57 len16 00 00`).
+Frames are normal DUML (`55 len ver crc8 src dst seq(LE) type set id payload crc16`), goggles service `0x5D`, command set `0x00`.
+Sender: `0x0A` (PC) on the raw USB bulk interface (Mac capture, Android probe); on the iPhone's MFi link the app is `0x02`
+(mobile app) like all its other packets, so the client tries `0x02`, then `0x0A`. On the MFi `logiclink` pipe they are wrapped like every other packet (`55 CC 49 57 len16 00 00`).
 
 | Direction | type | id | payload | meaning |
 |---|---|---|---|---|

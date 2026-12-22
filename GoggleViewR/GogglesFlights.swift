@@ -90,8 +90,14 @@ enum GogglesFileError: Error, LocalizedError {
 ///                            then 04 <idx> <976 B> chunks, the phone acks progress with 00 <idx>, and the goggles end
 ///                            with 03 <md5 of the data>.
 final class GogglesFileClient {
-    static let phone: UInt8 = 0x0A
+    /// Receiver of the export / file service inside the goggles.
     static let goggles: UInt8 = 0x5D
+    /// Sender address. On the iPhone's MFi link every packet that works (the liveview trigger) is sent as 0x02 (mobile app);
+    /// the Mac / Android USB captures used 0x0A (PC) on the raw USB interface. 0x02 is tried first, then 0x0A.
+    private var srcAddr: UInt8 = 0x02
+    private var enterCandidates: [UInt8] = []
+    private var seen = [String: Int]()
+    private var rxLogged = 0
     static let chunkSize = 976
 
     private let transport: AccessoryTransport
@@ -166,7 +172,7 @@ final class GogglesFileClient {
 
     @discardableResult
     private func send(type: UInt8, id: UInt8, payload: [UInt8], seq s: UInt16? = nil) -> Bool {
-        let f = DumlBuilder.frame(src: Self.phone, dst: Self.goggles, seq: s ?? nextSeq(),
+        let f = DumlBuilder.frame(src: srcAddr, dst: Self.goggles, seq: s ?? nextSeq(),
                                   type: type, set: 0, id: id, payload: payload)
         return transport.sendDuml(f)
     }
@@ -176,11 +182,32 @@ final class GogglesFileClient {
     func enterExport(_ done: @escaping (Result<String, Error>) -> Void) {
         guard transport.hasLink else { done(.failure(GogglesFileError.noLink)); return }
         enterDone = done
-        enterDeadline = Date().addingTimeInterval(6)
+        enterCandidates = [0x02, 0x0A]
+        seen.removeAll()
+        rxLogged = 0
+        tryEnter()
+    }
+
+    private func tryEnter() {
+        guard let d = enterDone else { return }
+        guard !enterCandidates.isEmpty else {
+            enterDone = nil
+            GvLog.log("flights: no answer to the export command. DUML frames seen: \(seenSummary())")
+            d(.failure(GogglesFileError.timeout))
+            return
+        }
+        srcAddr = enterCandidates.removeFirst()
+        enterDeadline = Date().addingTimeInterval(3)
+        GvLog.log(String(format: "flights: export enter, src=0x%02X dst=0x%02X", srcAddr, Self.goggles))
         if !send(type: 0x40, id: 0xEA, payload: [0x0A, 0x01, 0x01]) {
             enterDone = nil
-            done(.failure(GogglesFileError.noLink))
+            d(.failure(GogglesFileError.noLink))
         }
+    }
+
+    private func seenSummary() -> String {
+        let top = seen.sorted { $0.value > $1.value }.prefix(12)
+        return top.isEmpty ? "none" : top.map { "\($0.key) x\($0.value)" }.joined(separator: ", ")
     }
 
     // MARK: 1b) list a directory: 06 <n> <dir>  ->  C0 00 <n> <path of the JSON file holding the listing>
@@ -216,7 +243,15 @@ final class GogglesFileClient {
     // MARK: incoming frames
 
     private func handle(_ data: Data) {
-        guard let m = DumlMsg(data), m.src == Self.goggles, m.set == 0 else { return }
+        guard let m = DumlMsg(data) else { return }
+        seen[String(format: "%02X>%02X s%02X i%02X", m.src, m.dst, m.set, m.id), default: 0] += 1
+        // first frames of the export / file service (or from the service address): shown in the log to learn the addressing
+        if rxLogged < 30, m.src == Self.goggles || m.id == 0xEA || (m.id == 0x2A && m.set == 0) {
+            rxLogged += 1
+            GvLog.log(String(format: "flights: rx %02X>%02X type=%02X set=%02X id=%02X seq=%04X len=%d %@", m.src, m.dst, m.type, m.set, m.id,
+                             m.seq, m.payload.count, GogglesFlightTrackDecoder.hex(Array(m.payload.prefix(16)))))
+        }
+        guard m.src == Self.goggles, m.set == 0 else { return }
 
         if m.id == 0xEA {
             if m.type == 0xC0, let d = enterDone {
@@ -227,6 +262,7 @@ final class GogglesFileClient {
                     let raw = m.payload[5...].prefix(while: { $0 != 0 })
                     path = String(decoding: raw, as: UTF8.self)
                 }
+                GvLog.log(String(format: "flights: export mode answered (src=0x%02X)", srcAddr))
                 d(.success(path))
             }
             return
@@ -342,7 +378,7 @@ final class GogglesFileClient {
 
     private func onTick() {
         let now = Date()
-        if let d = enterDone, now > enterDeadline { enterDone = nil; d(.failure(GogglesFileError.timeout)) }
+        if enterDone != nil, now > enterDeadline { tryEnter() }
         if let d = scanDone, now > scanDeadline { scanDone = nil; d(.failure(GogglesFileError.timeout)) }
         if let o = op {
             if now.timeIntervalSince(o.lastRx) > 10 { fail(o, GogglesFileError.timeout); return }
