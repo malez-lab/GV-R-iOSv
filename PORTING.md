@@ -18,7 +18,7 @@
 | **No zoom in menu / About / QR; press highlight on all buttons** (Android WebView tap highlight) | `PressFX.swift`, `Panels.swift`, `Web/*.html` viewport | v0.1.20, untested on device |
 | **SAVE MAP replay button + popup, `live()`/`unpin`** (APK `GvMapBridge`, `RepPop` reduced) | `ReplayView.swift` (native floating view, 0.1.44: drag, resize, APK limits), `ClipRecorder` (`hasClip`, `isLive`, `unpin`), `MapPanel` | v0.1.44, untested on device |
 | **28 s clip on SAVE MAP** (APK `GvRec.onMap`, `exportLast`) | `ClipRecorder.swift` (ring of the pipeline's CMSampleBuffers, AVAssetWriter passthrough MP4 in Documents), hooks in `H264Pipeline`, `MapPanel` | v0.1.33, untested on device |
-| **Goggles flights** (button under Replay -> Flight Data list of the last 3 flights -> flight map page, logs erased on exit) | `GogglesFlights.swift` (DUML export / file service client), `GogglesFlightsView.swift`, `MapPanel` flight mode, `gvmap.html`. See `docs/GOGGLES-FLIGHTS.md` | v0.1.15 (iOS only), untested on device; flight logs are encrypted, so no track yet |
+| **Goggles flights** (button under Replay -> Flight Data list of the last 3 flight records -> flight map page, pulled files erased on exit) | `GogglesFlights.swift` (DUML export / file service client), `GogglesFlightsView.swift`, `MapPanel` flight mode, `gvmap.html`. See `docs/GOGGLES-FLIGHTS.md` | v0.1.15 (iOS only), untested on device; the flight-record format is still to be decoded, so no track yet |
 | Wi-Fi tuning panel (`wifi-panel.html`), clip replay popup / loss detection (Replay Before Loss), rbl download, feature menu, fullscreen 4:3->16:9 button, release notes/about, crash log | not ported - see `docs/APK-GAP-0.1.13.md` | missing |
 
 

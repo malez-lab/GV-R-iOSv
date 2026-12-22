@@ -1,6 +1,23 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.52).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.53).
+
+## 0.1.53
+**Goggles flights now read the flight records** (app version stays 0.1.15). A probe log of the goggles (`goggles_probe_*.txt`)
+showed `/blackbox/flight_record/DJIFlightRecord_<date>_[<time>].txt` - 30 DJI-Fly-style flight records stored as plain files,
+unlike the encrypted `LOGH` logs of 0.1.52. The Flight Data list now uses them:
+- *Listing*: DUML `0xEA 0A 01 01` (export mode), then the directory scan `0x2A 06 <len> /blackbox/flight_record/` (falls back to
+  scanning `/blackbox/`); the goggles answer with the path of a JSON listing (`target_path_list`) that is read with flag `00`.
+  Nothing depends on `export_list.json` any more.
+- *Rows*: the newest 3 records by modification time (listing times are UTC); start time from the file name (goggles clock, read
+  in the phone's time zone), duration = end - start when it is under 12 h, size from the listing.
+- *Pull*: flag `00` (the file as stored); if the goggles refuse it, flag `04` (encrypted export) is tried once. The MD5 of every
+  file is still checked.
+- *Format discovery*: the first 64 bytes of every pulled file go to the log (`flights: pulled ... header[64]=...`, see Save log),
+  and the flight page shows the record's format version (byte 8). **Reading the track is not implemented yet** - the format of
+  these files was not known; `GogglesFlightTrackDecoder.decode` is where the parser goes once a real file has been seen.
+- `tools/test_goggles_files.py` now covers the scan request (golden frame from the capture) and the flight-record list rules.
+Not tested on hardware.
 
 ## 0.1.52
 **Goggles flights** (app version 0.1.15). New button under Replay in the fullscreen map (icon: circular arrows around a

@@ -148,11 +148,11 @@ private struct FlightRowView: View {
     private var dateText: String {
         let f = DateFormatter()
         f.dateFormat = "MMM d, yyyy   HH:mm"
-        return f.string(from: row.flight.end)
+        return f.string(from: row.flight.date)
     }
 
     private var subText: String {
-        var parts = [row.flight.isSession ? "Goggles session \(row.flight.id)" : "Flight \(row.flight.id)"]
+        var parts = ["Flight record"]
         if let d = row.flight.duration {
             let s = Int(d.rounded())
             parts.append(String(format: "about %d:%02d", s / 60, s % 60))

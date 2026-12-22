@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-// v0.1.15 - "Goggles flights": list of the last 3 flights stored on the goggles, pulled over the DUML file
-// service. Protocol notes (decoded from a USB capture of DJI Fly exporting the goggles' logs) are in
+// v0.1.15 - "Goggles flights": list of the last 3 flight records (/blackbox/flight_record/DJIFlightRecord_*.txt) stored
+// on the goggles, pulled over the DUML file service. Protocol notes (decoded from a USB capture of DJI Fly exporting the goggles' logs) are in
 // docs/GOGGLES-FLIGHTS.md. Everything here runs on the main thread (the EA streams live on the main run loop).
 
 // MARK: - DUML frames
@@ -83,7 +83,7 @@ enum GogglesFileError: Error, LocalizedError {
 }
 
 /// Export-mode + file-read part of the goggles' DUML service (phone 0x0A -> goggles 0x5D, command set 0x00).
-///   0xEA  export control   : payload 0A 01 01 = enter export mode (the answer carries the path of export_list.json),
+///   0xEA  export control   : payload 0A 01 01 = enter export mode (the answer carries the path of export_list.json, not used any more),
 ///                            payload 0A 01 05 once a second while files are being read
 ///   0x2A  file service     : 08 <len> <path> 09 01 <flag>  read a file (flag 04 = the encrypted export DJI Fly asks for,
 ///                            flag 00 = the plain info JSON); the goggles answer with 01 <size> <name> (file info),
@@ -104,6 +104,9 @@ final class GogglesFileClient {
     // enter-export state
     private var enterDone: ((Result<String, Error>) -> Void)?
     private var enterDeadline = Date.distantPast
+    // directory-scan state
+    private var scanDone: ((Result<String, Error>) -> Void)?
+    private var scanDeadline = Date.distantPast
 
     private final class Op {
         enum Phase { case request, info, data, digest }
@@ -152,6 +155,7 @@ final class GogglesFileClient {
         keepalive = false
         if let o = op { op = nil; finish(o, .failure(GogglesFileError.cancelled)) }
         if let d = enterDone { enterDone = nil; d(.failure(GogglesFileError.cancelled)) }
+        if let d = scanDone { scanDone = nil; d(.failure(GogglesFileError.cancelled)) }
     }
 
     func setKeepalive(_ on: Bool) { keepalive = on }
@@ -175,6 +179,21 @@ final class GogglesFileClient {
         enterDeadline = Date().addingTimeInterval(6)
         if !send(type: 0x40, id: 0xEA, payload: [0x0A, 0x01, 0x01]) {
             enterDone = nil
+            done(.failure(GogglesFileError.noLink))
+        }
+    }
+
+    // MARK: 1b) list a directory: 06 <n> <dir>  ->  C0 00 <n> <path of the JSON file holding the listing>
+
+    func scan(dir: String, done: @escaping (Result<String, Error>) -> Void) {
+        guard transport.hasLink else { done(.failure(GogglesFileError.noLink)); return }
+        guard scanDone == nil else { done(.failure(GogglesFileError.bad("busy"))); return }
+        let name = [UInt8](dir.utf8)
+        guard name.count < 256 else { done(.failure(GogglesFileError.bad("path too long"))); return }
+        scanDone = done
+        scanDeadline = Date().addingTimeInterval(10)
+        if !send(type: 0x40, id: 0x2A, payload: [0x06, UInt8(name.count)] + name) {
+            scanDone = nil
             done(.failure(GogglesFileError.noLink))
         }
     }
@@ -210,6 +229,14 @@ final class GogglesFileClient {
                 }
                 d(.success(path))
             }
+            return
+        }
+        if m.id == 0x2A, m.type == 0xC0, let d = scanDone {
+            scanDone = nil
+            let p = m.payload
+            if let code = p.first, code != 0 { d(.failure(GogglesFileError.refused(Int(code)))); return }
+            guard p.count >= 2, p.count >= 2 + Int(p[1]) else { d(.failure(GogglesFileError.bad("bad scan answer"))); return }
+            d(.success(String(decoding: p[2..<(2 + Int(p[1]))], as: UTF8.self)))
             return
         }
         guard m.id == 0x2A, let o = op else { return }
@@ -316,6 +343,7 @@ final class GogglesFileClient {
     private func onTick() {
         let now = Date()
         if let d = enterDone, now > enterDeadline { enterDone = nil; d(.failure(GogglesFileError.timeout)) }
+        if let d = scanDone, now > scanDeadline { scanDone = nil; d(.failure(GogglesFileError.timeout)) }
         if let o = op {
             if now.timeIntervalSince(o.lastRx) > 10 { fail(o, GogglesFileError.timeout); return }
             if o.phase == .data { ackProgress(o, force: false) }
@@ -327,69 +355,60 @@ final class GogglesFileClient {
     }
 }
 
-// MARK: - flight list (export_list.json)
+// MARK: - flight list (directory listing JSON)
 
 struct GogglesFlight: Identifiable, Equatable {
-    let id: String              // "0639-02"
-    let path: String            // /blackbox/flight0639/flyctrl/FLY-0639-02.DAT
-    let size: Int               // size on the goggles (the exported copy is a little bigger)
-    let end: Date               // last write of the log = landing / power-off
-    let start: Date?            // estimate: previous log of the same power-on, or the power-on time
-    let isSession: Bool         // true = goggles session log (no per-flight log was available)
+    let id: String              // "2026-12-19 06-25-15" (from the file name)
+    let path: String            // /blackbox//flight_record/DJIFlightRecord_2026-12-19_[06-25-15].txt (as listed)
+    let size: Int
+    let end: Date               // last write of the file = end of the flight
+    let start: Date?            // start time from the file name (goggles clock, read in the phone's time zone)
+
+    var date: Date { start ?? end }
 
     var duration: TimeInterval? {
-        guard let s = start, end > s else { return nil }
-        return end.timeIntervalSince(s)
+        guard let s = start else { return nil }
+        let d = end.timeIntervalSince(s)
+        return (d > 0 && d < 12 * 3600) ? d : nil
     }
 }
 
 enum GogglesFlightList {
-    /// The newest `count` flights, newest first. `FLY-*.DAT` (module flyctrl) are the per-flight logs; when the goggles
-    /// have none, the session logs (`GFLY-*.DAT`, module gls_flyctrl) are used instead.
+    static let prefix = "DJIFlightRecord_"
+
+    /// The newest `count` flight records of a goggles directory listing (`target_path_list`), newest first.
+    /// Listing times are UTC ("2026-12-17 03:14:22"); the start time in the file name is the goggles' local clock.
     static func parse(_ data: Data, count: Int = 3) -> [GogglesFlight] {
         var d = data
         while let last = d.last, last == 0 { d.removeLast() }
         guard let root = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
-              let logs = root["log_list"] as? [[String: Any]] else { return [] }
+              let list = root["target_path_list"] as? [[String: Any]] else { return [] }
 
-        var boots = [Int: Double]()
-        for b in (root["boot_list"] as? [[String: Any]]) ?? [] {
-            if let i = (b["boot_index"] as? NSNumber)?.intValue, let c = (b["ctime"] as? NSNumber)?.doubleValue {
-                boots[i] = c
-            }
+        let utc = DateFormatter()
+        utc.locale = Locale(identifier: "en_US_POSIX")
+        utc.timeZone = TimeZone(identifier: "UTC")
+        utc.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let local = DateFormatter()
+        local.locale = Locale(identifier: "en_US_POSIX")
+        local.timeZone = TimeZone.current
+        local.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+
+        var out = [GogglesFlight]()
+        var seen = Set<String>()
+        for e in list {
+            guard let path = e["path"] as? String else { continue }
+            let name = (e["name"] as? String) ?? (path as NSString).lastPathComponent
+            guard name.hasPrefix(prefix), name.hasSuffix(".txt"), !seen.contains(path) else { continue }
+            guard let ts = e["time"] as? String, let end = utc.date(from: ts) else { continue }
+            seen.insert(path)
+            var stem = String(name.dropFirst(prefix.count).dropLast(4))        // 2026-12-19_[06-25-15]
+            stem = stem.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
+            let size = Int((e["size"] as? String) ?? "") ?? (e["size"] as? NSNumber)?.intValue ?? 0
+            out.append(GogglesFlight(id: stem.replacingOccurrences(of: "_", with: " "), path: path, size: size,
+                                     end: end, start: local.date(from: stem)))
         }
-
-        struct Raw { let path: String; let size: Int; let mtime: Double; let boot: Int }
-        func collect(_ module: String) -> [Raw] {
-            var out = [Raw]()
-            for e in logs {
-                guard (e["module"] as? String) == module,
-                      let path = e["path"] as? String,
-                      let mtime = (e["mtime"] as? NSNumber)?.doubleValue,
-                      mtime > 86400.0 * 366 else { continue }            // 1970 = clock not set yet
-                out.append(Raw(path: path, size: (e["size"] as? NSNumber)?.intValue ?? 0, mtime: mtime,
-                               boot: (e["boot_index"] as? NSNumber)?.intValue ?? -1))
-            }
-            return out.sorted { $0.mtime < $1.mtime }
-        }
-
-        var raws = collect("flyctrl")
-        var session = false
-        if raws.isEmpty { raws = collect("gls_flyctrl"); session = true }
-
-        var flights = [GogglesFlight]()
-        for (i, r) in raws.enumerated() {
-            var start: Double? = nil
-            if i > 0, raws[i - 1].boot == r.boot { start = raws[i - 1].mtime }
-            else if let c = boots[r.boot] { start = c }
-            let name = ((r.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            let id = name.split(separator: "-").dropFirst().joined(separator: "-")
-            flights.append(GogglesFlight(id: id.isEmpty ? name : id, path: r.path, size: r.size,
-                                         end: Date(timeIntervalSince1970: r.mtime),
-                                         start: start.map { Date(timeIntervalSince1970: $0) },
-                                         isSession: session))
-        }
-        return Array(flights.suffix(count).reversed())
+        out.sort { $0.end > $1.end }
+        return Array(out.prefix(count))
     }
 }
 
@@ -401,20 +420,29 @@ struct GogglesFlightTrack {
 }
 
 enum GogglesFlightTrackDecoder {
-    /// Reads the coordinates of a pulled flight log.
-    /// The goggles hand the logs out in DJI's encrypted export container ("LOGH" header, request flag 04, file names
-    /// ending in .enc): there is nothing readable inside, so no coordinates can be taken from it. The map page then shows
-    /// the note instead of a track. A decoder for a readable format would go here.
-    static func decode(_ url: URL) -> GogglesFlightTrack {
-        guard let h = try? FileHandle(forReadingFrom: url) else {
-            return GogglesFlightTrack(points: [], note: "This flight has not been pulled from the goggles.")
-        }
+    /// First bytes of a pulled file (empty when the file is not there).
+    static func header(_ url: URL, count: Int = 64) -> [UInt8] {
+        guard let h = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? h.close() }
-        let head = (try? h.read(upToCount: 4)) ?? Data()
-        if head == Data("LOGH".utf8) {
-            return GogglesFlightTrack(points: [], note: "The goggles export this log encrypted (DJI support format), so it holds no readable flight track.")
+        return [UInt8]((try? h.read(upToCount: count)) ?? Data())
+    }
+
+    static func hex(_ b: [UInt8]) -> String { b.map { String(format: "%02x", $0) }.joined() }
+
+    /// Reads the coordinates of a pulled flight record.
+    /// Not implemented yet: the format of the goggles' DJIFlightRecord files was not known when this was written.
+    /// The version byte (offset 8 of a DJI flight record) is shown in the note and the first 64 bytes of every pulled file are
+    /// written to the log (Save log), so the format can be added from a real file. This is the one place a decoder plugs in.
+    static func decode(_ url: URL) -> GogglesFlightTrack {
+        let b = header(url, count: 16)
+        if b.isEmpty { return GogglesFlightTrack(points: [], note: "This flight has not been pulled from the goggles.") }
+        if b.count >= 4, Array(b[0..<4]) == Array("LOGH".utf8) {
+            return GogglesFlightTrack(points: [], note: "The goggles handed this file out in DJI's encrypted export container, so it holds no readable flight track.")
         }
-        return GogglesFlightTrack(points: [], note: "This log format is not supported yet.")
+        if b.count > 8 {
+            return GogglesFlightTrack(points: [], note: "Flight record pulled (format version \(b[8])). Reading its track is not implemented yet - use Save log and send it.")
+        }
+        return GogglesFlightTrack(points: [], note: "This file is too short to be a flight record.")
     }
 }
 
@@ -440,18 +468,19 @@ final class GogglesFlightStore: ObservableObject {
     private var client: GogglesFileClient?
     private var generation = 0
 
-    /// Pulled logs live here until the app is closed.
+    /// Pulled files live here until the app is closed.
     static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("GogglesFlights", isDirectory: true)
     }
 
-    /// Deletes every pulled log (app exit, app start, Exit button).
+    /// Deletes every pulled file (app exit, app start, Exit button).
     static func eraseAll() {
         try? FileManager.default.removeItem(at: directory)
     }
 
     func localURL(_ f: GogglesFlight) -> URL {
-        Self.directory.appendingPathComponent(f.id + ".DAT.enc")
+        let safe = String(f.id.map { $0.isLetter || $0.isNumber ? $0 : "_" })
+        return Self.directory.appendingPathComponent(safe + ".txt")
     }
 
     // MARK: pages
@@ -496,28 +525,51 @@ final class GogglesFlightStore: ObservableObject {
             guard let self = self, gen == self.generation else { return }
             switch r {
             case .failure(let e): self.fail(e, gen)
-            case .success(let path):
-                GvLog.log("flights: export mode on, list at \(path)")
+            case .success:
+                GvLog.log("flights: export mode on")
                 self.phase = .working("Reading the flight list...")
-                let listPath = path.isEmpty ? "/blackbox/info/export_list.json" : path
-                c.read(path: listPath, flag: 0x00, padTo: 128, done: { [weak self] r2 in
+                self.list(c, gen, dirs: ["/blackbox/flight_record/", "/blackbox/"])
+            }
+        }
+    }
+
+    /// Scans the first directory, falls back to the next one (the whole /blackbox/ tree) when nothing usable comes back.
+    private func list(_ c: GogglesFileClient, _ gen: Int, dirs: [String]) {
+        guard let dir = dirs.first else {
+            fail(GogglesFileError.bad("No flight records stored on the goggles."), gen)
+            return
+        }
+        let rest = Array(dirs.dropFirst())
+        c.scan(dir: dir) { [weak self] r in
+            guard let self = self, gen == self.generation else { return }
+            switch r {
+            case .failure(let e):
+                GvLog.log("flights: scan \(dir) failed: \(e.localizedDescription)")
+                self.list(c, gen, dirs: rest)
+            case .success(let listPath):
+                GvLog.log("flights: scan \(dir) -> \(listPath)")
+                c.read(path: listPath, flag: 0x00, done: { [weak self] r2 in
                     guard let self = self, gen == self.generation else { return }
                     switch r2 {
-                    case .failure(let e): self.fail(e, gen)
+                    case .failure(let e):
+                        GvLog.log("flights: reading \(listPath) failed: \(e.localizedDescription)")
+                        self.list(c, gen, dirs: rest)
                     case .success(let data):
                         let flights = GogglesFlightList.parse(data, count: 3)
-                        GvLog.log("flights: \(flights.count) flight(s) in export_list.json (\(data.count) B)")
-                        if flights.isEmpty { self.phase = .failed("No flights stored on the goggles."); c.stop(); return }
+                        GvLog.log("flights: \(flights.count) flight record(s) in \(dir) (\(data.count) B listing)")
+                        if flights.isEmpty { self.list(c, gen, dirs: rest); return }
                         self.rows = flights.map { Row(flight: $0) }
                         c.setKeepalive(true)
-                        self.pull(0, c, gen)
+                        self.pull(0, c, gen, flag: 0x00)
                     }
                 })
             }
         }
     }
 
-    private func pull(_ i: Int, _ c: GogglesFileClient, _ gen: Int) {
+    /// Pulls row `i`. Flag 00 asks for the file as it is stored; when the goggles refuse that, flag 04 (the encrypted export
+    /// DJI Fly uses for the other logs) is tried once.
+    private func pull(_ i: Int, _ c: GogglesFileClient, _ gen: Int, flag: UInt8) {
         guard gen == generation else { return }
         guard i < rows.count else {
             phase = .done
@@ -529,7 +581,7 @@ final class GogglesFlightStore: ObservableObject {
         let f = rows[i].flight
         phase = .working("Pulling flight \(i + 1) of \(rows.count)...")
         rows[i].state = .pulling(0)
-        c.read(path: f.path, flag: 0x04, to: localURL(f), progress: { [weak self] got, total in
+        c.read(path: f.path, flag: flag, to: localURL(f), progress: { [weak self] got, total in
             guard let self = self, gen == self.generation, i < self.rows.count, total > 0 else { return }
             self.rows[i].state = .pulling(Double(got) / Double(total))
         }, done: { [weak self] r in
@@ -537,12 +589,18 @@ final class GogglesFlightStore: ObservableObject {
             switch r {
             case .success:
                 self.rows[i].state = .ready
-                GvLog.log("flights: pulled \(f.id)")
+                let h = GogglesFlightTrackDecoder.header(self.localURL(f))
+                GvLog.log("flights: pulled \(f.id) flag=\(String(format: "%02x", flag)) \(f.size) B listed, header[\(h.count)]=\(GogglesFlightTrackDecoder.hex(h))")
+                self.pull(i + 1, c, gen, flag: 0x00)
             case .failure(let e):
+                GvLog.log("flights: \(f.id) flag=\(String(format: "%02x", flag)) failed: \(e.localizedDescription)")
+                if flag == 0x00, let ge = e as? GogglesFileError, case .refused = ge {
+                    self.pull(i, c, gen, flag: 0x04)
+                    return
+                }
                 self.rows[i].state = .failed(e.localizedDescription)
-                GvLog.log("flights: \(f.id) failed: \(e.localizedDescription)")
+                self.pull(i + 1, c, gen, flag: 0x00)
             }
-            self.pull(i + 1, c, gen)
         })
     }
 
@@ -559,7 +617,7 @@ final class GogglesFlightStore: ObservableObject {
         let df = DateFormatter()
         df.dateStyle = .medium
         df.timeStyle = .short
-        return df.string(from: f.end)
+        return df.string(from: f.date)
     }
 
     func trackJSON(_ id: String) -> String {

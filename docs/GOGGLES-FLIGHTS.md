@@ -1,7 +1,7 @@
 # Goggles flights (v0.1.15)
 
-The button under Replay in the fullscreen map opens **Flight Data**: the last 3 flights stored on the goggles, pulled over the
-same accessory link that carries the video. Tapping one opens the fullscreen map in *flight mode*. All pulled data is erased when
+The button under Replay in the fullscreen map opens **Flight Data**: the last 3 flight records (`/blackbox/flight_record/DJIFlightRecord_*.txt`)
+stored on the goggles, pulled over the same accessory link that carries the video. Tapping one opens the fullscreen map in *flight mode*. All pulled data is erased when
 the app is closed.
 
 ## Wire protocol (decoded from a USB capture of DJI Fly exporting the goggles' logs)
@@ -13,6 +13,7 @@ command set `0x00`. On the MFi `logiclink` pipe they are wrapped like every othe
 |---|---|---|---|---|
 | phone -> goggles | `40` | `EA` | `0A 01 01` | enter export mode; the answer (`C0`) is `00 0A 01 01 00 <path>` - the path of `export_list.json` |
 | phone -> goggles | `00` | `EA` | `0A 01 05` | keep-alive, once a second while files are read |
+| phone -> goggles | `40` | `2A` | `06 <n> <dir>` | scan a directory; the answer (`C0`) is `00 <n> <path>` - a JSON listing (`target_path_list`: `path`, `name`, `type`, `time` UTC, `size` as text) written by the goggles, read afterwards with flag `00` |
 | phone -> goggles | `40` | `2A` | `08 <n> <path> 09 01 <flag>` | read a file. `flag 00` = plain (the info JSON, path padded to 128 B), `flag 04` = DJI's encrypted export |
 | goggles -> phone | `C0` | `2A` | `00` | request accepted |
 | goggles -> phone | `40` | `2A` | `01 <size u32> <n> <name> 00 01 <01/05>` | file info (`05` = encrypted, name ends in `.enc`) |
@@ -22,18 +23,21 @@ command set `0x00`. On the MFi `logiclink` pipe they are wrapped like every othe
 | goggles -> phone | `40` | `2A` | `03 <md5 16 B>` | end of file; MD5 of all data bytes (checked: 46 of 46 files in the capture) |
 | phone -> goggles | `80` | `2A` | `00` | ack of the digest, same seq |
 
-`export_list.json` (`log_list`, `boot_list`) lists every log with `path`, `module`, `size`, `mtime` (epoch), `boot_index`.
-`FLY-<flight>-<n>.DAT` (module `flyctrl`) are the per-flight logs; `GFLY-*.DAT` (module `gls_flyctrl`) are per-session logs of
-the goggles. A flight's end time is the log's `mtime`; its start is estimated from the previous log of the same power-on
-(`boot_index`) or, for the first one, from the power-on time (`boot_list[].ctime`) - the "about m:ss" shown in the list.
+## Which files
 
-## Why the flight map has no track yet
+A probe log of the goggles (all of `/blackbox/`, 1962 entries) shows two kinds of flight data:
 
-Everything the goggles export from `/blackbox/flight*` is a `LOGH` container with an encrypted payload (entropy 8.0 over the
-whole file; the header only holds the product name and serial). DJI Fly asks for it with request flag `04`; the goggles never
-give out a plain copy of these logs. GoggleViewR therefore pulls and verifies them but cannot read coordinates from them, and
-the flight page shows a note. `GogglesFlightTrackDecoder.decode` is the one place a decoder for a readable format would go;
-it must return `[lat, lon]` pairs, the page does the rest (green start dot, orange track, aircraft arrow at the last point).
+* `/blackbox/flight<N>/...` - the goggles' own logs (`FLY-*.DAT`, `GFLY-*.DAT`, ...). Exported with flag `04` they come as an encrypted
+  `LOGH` container (entropy 8.0, the header only holds product name and serial); nothing readable inside.
+* `/blackbox/flight_record/DJIFlightRecord_<date>_[<hh-mm-ss>].txt` - DJI-Fly-style flight records (20 KB - 4 MB), listed as plain files.
+  **These are what the Flight Data list uses.** A record's end time is the file's modification time (UTC in the listing), its start
+  time is in the name (goggles clock, read in the phone's time zone).
+
+The format of the records was not known when this was written (no file had been opened). The app therefore pulls them (flag `00`,
+falling back to `04`), checks the MD5 and writes the first 64 bytes of each to the log. If the file is an older, unencrypted
+flight-record version the track can be decoded; the newer versions are encrypted per record with keys fetched from DJI's servers.
+`GogglesFlightTrackDecoder.decode` must return `[lat, lon]` pairs; the page does the rest (green start dot, orange track,
+aircraft arrow at the last point). Until then the page shows the record's format version instead of a track.
 
 ## Erase on exit
 
