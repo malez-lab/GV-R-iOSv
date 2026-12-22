@@ -34,9 +34,9 @@ final class AccessoryTransport: NSObject, StreamDelegate {
     var onReset: (() -> Void)?
     /// Called every 5 s while connected; the app uses it to log decoder statistics next to the link ones.
     var onDiag: (() -> Void)?
-
-    /// true while at least one accessory session is open (goggles plugged in), even before any video arrives.
-    var isConnected: Bool { !channels.isEmpty }
+    /// v0.1.15: second listener for complete DUML frames (the goggles file service, see GogglesFileClient).
+    /// `onAux` stays reserved for the ViewModel.
+    var onDumlTap: ((Data) -> Void)?
 
     /// Bytes forwarded to `onData` (i.e. video-source bytes only).
     private(set) var totalBytes = 0
@@ -165,7 +165,7 @@ final class AccessoryTransport: NSObject, StreamDelegate {
                 continue
             }
             let ch = Channel(proto: proto, session: s, input: input, output: output)
-            ch.demux.onDuml = { [weak self] d in self?.onAux?(d) }
+            ch.demux.onDuml = { [weak self] d in self?.onAux?(d); self?.onDumlTap?(d) }
             ch.demux.onVideo = { [weak self, weak ch] v in
                 guard let self = self, let ch = ch else { return }
                 self.handleVideo([UInt8](v), from: ch)
@@ -257,6 +257,19 @@ final class AccessoryTransport: NSObject, StreamDelegate {
     }
 
     // MARK: IO
+
+    /// true while at least one accessory session is open.
+    var hasLink: Bool { !channels.isEmpty }
+
+    /// Sends one bare DUML frame, wrapped like the liveview trigger packets when the link uses the wrapper.
+    func sendDuml(_ frame: [UInt8]) -> Bool {
+        guard hasLink else { return false }
+        let n = frame.count
+        let bytes = trigger.wrapped
+            ? [0x55, 0xCC, 0x49, 0x57, UInt8(n & 0xFF), UInt8((n >> 8) & 0xFF), 0, 0] + frame
+            : frame
+        return sendControl(bytes)
+    }
 
     /// Writes to every control-capable channel: all of them except the video-only
     /// pipe (unless that is all there is). Returns true if at least one accepted it.

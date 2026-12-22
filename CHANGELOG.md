@@ -1,20 +1,27 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their original numbers.
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.52).
 
 ## 0.1.52
-**Goggles model shows in Stats > Source as soon as the phone is connected, and a Phone Charging row at the bottom of About** (app version 0.1.15).
-- *Source*: before, it said `Source: None` until video was flowing. Now, while the goggles accessory is open, it shows
-  `Source: <model>` right away (`DJI Goggles` until the model is known, then e.g. `DJI Goggles 3`, which the log showed
-  about 1 s after connecting). It goes back to `Source: None` when the accessory is unplugged.
-- *Phone Charging*: new row at the very bottom of About (below Donate) with Off / On. The page sends `chargeGet` /
-  `chargeSet` to the app and the app answers through `window.gvCharge(...)`. **Not functional yet**: the goggles'
-  charge-phone command is not known, so nothing is sent to the goggles and the row shows "Unavailable". The log
-  records each request (`charge: get requested; ...`). Reported: the goggles charge the phone until the app opens,
-  then power stops; the row is meant to fix that once the command is added in `ViewModel.chargeRequest`.
-- *Battery log*: the log now has `battery: ...` lines (app start, session opened, every charging-state change) to show when the
-  phone stops charging relative to the goggles connecting.
-- Not tested on hardware.
+**Goggles flights** (app version 0.1.15). New button under Replay in the fullscreen map (icon: circular arrows around a
+location arrow, drawn as SVG in `gvmap.html`, shown only in the fullscreen map).
+- *The button* opens a fullscreen **Flight Data** list (`GogglesFlightsView.swift`) and syncs with the goggles right away: it
+  puts the goggles into export mode (DUML `0xEA`, payload `0A 01 01`), reads `export_list.json`, keeps the **last 3 flights**
+  (`FLY-*.DAT` logs; the goggles' session logs `GFLY-*.DAT` when no per-flight log exists) and pulls those three logs
+  (DUML file service `0x2A`, 976-byte chunks, acks, keep-alive `0A 01 05` once a second, MD5 of every file is checked).
+  The SYNC button repeats it. Each row shows date / time, flight id, an estimated duration and the log size.
+- *Tapping a flight* opens a second fullscreen map page (same `gvmap.html`, **flight mode**): no SAVE MAP, DISCARD, Replay or
+  flights button, and a bottom line `THIS FLIGHT IS FROM THE GOGGLES LOGS`. It is a separate web view, so the live map,
+  the saved map and the clip are untouched. `<` goes back to the list, `<` in the list goes back to the fullscreen map.
+- *Erase on exit*: the pulled logs live in the app's tmp folder and are deleted by the Exit button, `applicationWillTerminate`
+  and at the next start (if the app was killed).
+- **Known limit:** the goggles hand the logs out only in DJI's encrypted export format (`LOGH` container, request flag `04`,
+  names end in `.enc`). The app pulls and checks them but cannot read coordinates out of them, so the flight map opens with
+  a note instead of a track. `GogglesFlightTrackDecoder` is the single place where a decoder would plug in.
+- New: `GogglesFlights.swift` (client, parser, decoder, store), `GogglesFlightsView.swift`, `docs/GOGGLES-FLIGHTS.md`,
+  `tools/test_goggles_files.py` (golden frames taken from a DJI Fly export capture; runs in CI).
+- Changed: `AccessoryTransport` (`onDumlTap`, `sendDuml`, `hasLink`), `MapPanel` (flight mode, `flights` / `flightBack` bridge).
+Not tested on hardware (no iPhone / goggles here); the framing is byte-identical to the captured DJI Fly frames.
 
 ## 0.1.51
 **RTMP bitrate changes no longer blink, and WebRTC can be turned back on straight away** (app version 0.1.14).

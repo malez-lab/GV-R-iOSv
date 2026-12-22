@@ -20,15 +20,20 @@ final class MapWebView: WKWebView {
 /// cached `window.__GVS` that Swift refreshes; async ones (pbf*) use the reply handler.
 final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
     weak var vm: ViewModel?
-    init(_ vm: ViewModel) { self.vm = vm }
+    /// v0.1.15: this handler belongs to the "flight from the goggles logs" map (no live data, nothing is saved).
+    var flightMode = false
+    var onFlightBack: (() -> Void)?
+    init(_ vm: ViewModel?) { self.vm = vm }
 
-    static func shimJS() -> String {
-        let saved = UserDefaults.standard.string(forKey: "gvmap_saved") ?? ""
-        let split = UserDefaults.standard.bool(forKey: "map_split") ? "true" : "false"
+    static func shimJS(flight: String? = nil) -> String {
+        // In flight mode the page must not pick up the saved live map nor the split state.
+        let saved = flight == nil ? (UserDefaults.standard.string(forKey: "gvmap_saved") ?? "") : ""
+        let split = (flight == nil && UserDefaults.standard.bool(forKey: "map_split")) ? "true" : "false"
+        let fl = flight ?? "null"
         let arr = (try? JSONSerialization.data(withJSONObject: [saved])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
         (function(){
-          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true};
+          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true, flight:\(fl)};
           window.__gvSet = function(o){ for (var k in o) S[k]=o[k]; };
           function post(n,a){ try{ return window.webkit.messageHandlers.GVMap.postMessage({n:n,a:(a===undefined?null:a)}); }catch(e){ return Promise.resolve(null); } }
           window.GVMap = {
@@ -42,6 +47,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
             unpin:function(){ post('unpin'); }, replay:function(){ post('replay'); },
+            flights:function(){ post('flights'); }, flight:function(){ return S.flight || null; }, flightBack:function(){ post('flightBack'); },
             log:function(m){ post('log',String(m)); },
             fs:function(on){ post('fs',!!on); },
             boxRect:function(l,t,w,h){ post('boxRect',[l,t,w,h]); }
@@ -68,6 +74,14 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
                                replyHandler: @escaping (Any?, String?) -> Void) {
         guard let d = m.body as? [String: Any], let n = d["n"] as? String else { replyHandler(nil, nil); return }
         let a = d["a"]
+        if n == "flightBack" {
+            DispatchQueue.main.async { [weak self] in self?.onFlightBack?() }
+            replyHandler(nil, nil); return
+        }
+        // The flight map shares this handler but must never touch the live map, the saved map or the clip.
+        if flightMode, ["saveMap", "unsave", "unpin", "replay", "boxRect", "fs", "flights"].contains(n) {
+            replyHandler(nil, nil); return
+        }
         switch n {
         case "pbfSize":
             let p = (a as? [String: Any])?["p"] as? String ?? ""
@@ -98,6 +112,11 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
                     guard self?.vm?.mapFs == true else { return }
                     ReplayPopup.show(url: u)
                 }
+            }
+        case "flights":                                 // v0.1.15: button under Replay -> goggles flight list (fullscreen map only)
+            DispatchQueue.main.async { [weak self] in
+                guard let vm = self?.vm, vm.mapFs else { return }
+                GogglesFlightStore.shared.open(transport: vm.transport)
             }
         case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
@@ -144,4 +163,35 @@ struct MapPanel: UIViewRepresentable {
     func updateUIView(_ v: MapWebView, context: Context) {
         v.passAll = vm.mapSplit || vm.mapFs
     }
+}
+
+/// v0.1.15: the same map page (gvmap.html) in "flight" mode, for a flight read from the goggles logs. A second web view:
+/// the live map underneath keeps its own state.
+struct FlightMapPanel: UIViewRepresentable {
+    let json: String
+    let onBack: () -> Void
+
+    func makeUIView(context: Context) -> MapWebView {
+        let cfg = WKWebViewConfiguration()
+        let ucc = WKUserContentController()
+        ucc.addUserScript(WKUserScript(source: MapHandler.shimJS(flight: json), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let h = MapHandler(nil)
+        h.flightMode = true
+        h.onFlightBack = onBack
+        ucc.addScriptMessageHandler(h, contentWorld: .page, name: "GVMap")
+        cfg.userContentController = ucc
+        let wv = MapWebView(frame: .zero, configuration: cfg)
+        wv.passAll = true
+        wv.isOpaque = false
+        wv.backgroundColor = .black
+        wv.scrollView.backgroundColor = .black
+        wv.scrollView.bounces = false
+        wv.scrollView.contentInsetAdjustmentBehavior = .never
+        if let page = Bundle.main.url(forResource: "gvmap", withExtension: "html", subdirectory: "Web") {
+            wv.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        }
+        return wv
+    }
+
+    func updateUIView(_ v: MapWebView, context: Context) {}
 }
