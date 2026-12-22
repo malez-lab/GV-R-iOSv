@@ -1,6 +1,14 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.56).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.57).
+
+## 0.1.57
+(app version stays 0.1.15)
+- **CI**: a build failed with `The job was not acquired by Runner of type hosted even after multiple attempts` / `Internal server error`
+  (GitHub had no free `macos-15` arm64 machine - not a code error, the job never started). The workflow now has a runner choice for
+  manual runs (Actions > Build unsigned IPA > Run workflow): `macos-15` (default, also used on push), `macos-15-intel`, `macos-26`,
+  `macos-26-intel`. The Intel labels use a different machine pool. `macos-14` is not offered: GitHub retired it on 2026-11-02.
+  Also `timeout-minutes: 60` so a stuck job is cancelled.
 
 ## 0.1.56
 (app version stays 0.1.15)
