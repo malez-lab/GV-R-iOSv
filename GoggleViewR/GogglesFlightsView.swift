@@ -60,7 +60,7 @@ struct GogglesFlightListView: View {
                     // like the APK the cards appear together, once every log has been read
                     if store.phase == .done {
                         ForEach(store.rows.filter { $0.state == .ready }) { row in
-                            Button { store.openFlight(row.id) } label: { FlightRowView(row: row) }
+                            Button { if store.page == .list { store.openFlight(row.id) } } label: { FlightRowView(row: row) }
                                 .buttonStyle(.plain)
                                 .disabled(row.log == nil || store.opening)
                         }
@@ -71,6 +71,11 @@ struct GogglesFlightListView: View {
             }
         }
         .background(Color.black)
+        .contentShape(Rectangle())
+        // swipe left -> right = the "<" button (back to the fullscreen map)
+        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in
+            if g.translation.width > 80 && abs(g.translation.height) < g.translation.width * 0.6 { store.closeAll() }
+        })
     }
 
     private var header: some View {

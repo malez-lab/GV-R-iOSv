@@ -2,6 +2,15 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
 
+## 0.1.65
+(app version stays 0.1.15)
+- Offline map: the internet is checked every 10 s, so the map switches even when no new tiles are requested or old ones come from cache.
+- Flight Data list: swipe left to right to go back to the fullscreen map.
+
+## 0.1.64
+(app version stays 0.1.15)
+- Fullscreen map: the "Map tiles unavailable" and offline-map lines are now as thin as the map credit; SAVE MAP / DISCARD / `<` moved down to sit just above it.
+
 ## 0.1.63
 (app version stays 0.1.15)
 - Landscape fullscreen map: flights and replay buttons moved up so the replay button does not overlap `<`.

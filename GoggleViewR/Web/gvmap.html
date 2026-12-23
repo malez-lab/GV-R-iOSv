@@ -794,10 +794,11 @@ function netFail(){if(!netBad){netBad=true;netBadSince=Date.now();}}
 function useOnline(){
   if(tiles){return;}
   tiles=L.tileLayer(TILE_URL,{maxZoom:23,maxNativeZoom:19,minZoom:2,keepBuffer:1,updateWhenZooming:false,attribution:'\u00a9 OpenStreetMap contributors'}).addTo(map);
-  tiles.on('tileerror',function(){netEl.style.display='block';netFail();});
-  tiles.on('tileload',function(){netEl.style.display='none';netOk();});
+  tiles.on('tileerror',function(){netEl.style.display='block';probe();});
+  tiles.on('tileload',function(){netEl.style.display='none';});
 }
 var pbfEl=document.createElement('div');
+pbfEl.id='pbfm';
 pbfEl.style.cssText='position:absolute;z-index:999;left:0;right:0;bottom:0;text-align:center;color:#fff;background:rgba(0,60,120,.78);font-size:12px;padding:3px 4px;display:none;pointer-events:none';
 box.appendChild(pbfEl);
 var pbfMsgT=0;
@@ -1129,21 +1130,26 @@ function goOnline(){
   netOk();pbfMsg('',0);
   useOnline();
 }
+// Asks the tile server directly (nothing cached), so offline is noticed even when the map requests no new tiles.
+var probing=false;
 function probe(){
-  var im=new Image(),done=false;
-  var t=setTimeout(function(){done=true;im.onload=im.onerror=null;},6000);
-  im.onload=function(){if(done)return;done=true;clearTimeout(t);goOnline();};
-  im.onerror=function(){if(done)return;done=true;clearTimeout(t);};
-  im.src='https://tile.openstreetmap.org/0/0/0.png?_='+Date.now();
+  if(probing){return;}
+  probing=true;
+  var c=new AbortController(),t=setTimeout(function(){c.abort();},5000);
+  fetch('https://tile.openstreetmap.org/0/0/0.png',{method:'HEAD',mode:'no-cors',cache:'no-store',signal:c.signal}).then(
+    function(){probing=false;clearTimeout(t);netOk();goOnline();},
+    function(){probing=false;clearTimeout(t);netFail();});
 }
 var offSince=0;
 useOnline();
+probe();
 setInterval(function(){
   var now=Date.now();
   if(!offlineOn){
     var off=(typeof navigator.onLine==='boolean'&&!navigator.onLine);
     if(off){netFail();}
     if(netBad&&now-netBadSince>=10000&&typeof DecompressionStream==='function'){goOffline();}
+    if(now-offSince>=10000){offSince=now;probe();}
   }else if(!pbfLoading&&now-offSince>=10000){
     offSince=now;probe();
   }
@@ -1482,13 +1488,15 @@ setInterval(phoneTick,400);
 <style>/* iOS only: "<" + SAVE MAP / DISCARD in one row (as in the earlier iOS build), raised above "Map tiles unavailable".
    html body = higher specificity than the page's own rules */
 #bBk{display:none}
-html body.fs #bBk{display:block;left:auto;right:10px;top:auto;bottom:32px}
+html body.fs #bBk{display:block;left:auto;right:10px;top:auto;bottom:15px}
 html body #net{bottom:0;z-index:1001;background:#700808}
+html body.fs #net{font-size:9px;line-height:13px;padding:0 4px}
+html body.fs #pbfm{font-size:9px!important;line-height:13px;padding:0 4px!important}
 /* short landscape screens: flights and replay move up so replay does not run into "<" */
 @media (orientation:landscape) and (max-height:430px){html body.fs #bFl{top:172px}html body.fs #bRep{top:226px}}
 @media (orientation:landscape) and (max-height:340px){html body.fs #bRep{top:172px;right:64px}}
 html body #bBk.pr,html body #bBk:active{background:rgba(51,181,229,.4)}
-html body.fs #bBar{left:10px;right:64px;bottom:36px;transform:none;justify-content:center}
+html body.fs #bBar{left:10px;right:64px;bottom:19px;transform:none;justify-content:center}
 @media (max-width:420px){html body.fs #bBar{gap:10px}html body.fs #bDisc{margin-left:14px}}
 @media (orientation:landscape){html body.fs #bBar{left:50%;right:auto;transform:translateX(-50%)}}
 @media (max-width:350px){html body.fs #bBar{gap:6px}html body.fs #bSave,html body.fs #bDisc{padding:9px 10px;font-size:13px;letter-spacing:.5px}html body.fs #bDisc{margin-left:6px}}
