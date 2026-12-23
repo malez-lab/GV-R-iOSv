@@ -515,8 +515,11 @@ final class GogglesFlightStore: ObservableObject {
     enum RowState: Equatable { case waiting, pulling(Double), ready, failed(String) }
 
     struct Row: Identifiable, Equatable {
+        static func == (a: Row, b: Row) -> Bool { a.id == b.id && a.state == b.state }
         let flight: GogglesFlight
         var state: RowState = .waiting
+        var log: FlightLog? = nil                 // header summary for the card
+        var parseError: String? = nil             // shown on the card when the record cannot be read
         var id: String { flight.id }
     }
 
@@ -712,6 +715,8 @@ final class GogglesFlightStore: ObservableObject {
             guard let self = self, gen == self.generation, i < self.rows.count else { return }
             switch r {
             case .success:
+                do { self.rows[i].log = try FlightLog.parse([UInt8](Data(contentsOf: self.localURL(f)))) }
+                catch { self.rows[i].parseError = error.localizedDescription }
                 self.rows[i].state = .ready
                 let h = GogglesFlightTrackDecoder.header(self.localURL(f))
                 GvLog.log("flights: pulled \(f.id) flag=\(String(format: "%02x", flag)) \(f.size) B listed, header[\(h.count)]=\(GogglesFlightTrackDecoder.hex(h))")

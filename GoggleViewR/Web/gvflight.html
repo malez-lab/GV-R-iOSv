@@ -662,6 +662,11 @@ svg.leaflet-image-layer.leaflet-interactive path {
 		print-color-adjust: exact;
 		}
 	}
+/* iOS only: "<" back to the flight list, in the row of ADD FOR SAVE MAP, above the banner */
+#bBk{display:none}
+body.fs #bBk{display:block;left:auto;right:10px;top:auto;bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+#bBk.pr,#bBk:active{background:rgba(51,181,229,.55)}
+@media (max-width:350px){#bAdd{font-size:13px!important;padding:13px 14px!important}}
 </style>
 <style>
 html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;font-family:sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
@@ -683,11 +688,7 @@ body.fs #dtap{display:none!important}
 body:not(.fs) #bFl{display:none!important}
 body.fs #bFl{left:10px;right:auto;top:calc(max(110px,calc(50% - 22px)) + 54px)}
 #bBar,#bRep,#bFl,#dlg{display:none!important}
-/* "<" back button: same as the main map's (bottom-right, 44x44); the banner stops left of it */
-#bBk{display:none}
-body.fs #bBk{display:block;top:auto;bottom:10px}
-#bBk.pr,#bBk:active{background:rgba(51,181,229,.55)}
-#gvBanner{position:fixed;left:0;right:64px;bottom:0;z-index:2000;text-align:center;background:rgba(0,0,0,.78);color:#fff;font:bold 13px sans-serif;letter-spacing:.6px;padding:9px 6px calc(9px + env(safe-area-inset-bottom,0px));pointer-events:none}
+#gvBanner{position:fixed;left:0;right:0;bottom:0;z-index:2000;text-align:center;background:rgba(0,0,0,.78);color:#fff;font:bold 13px sans-serif;letter-spacing:.6px;padding:9px 6px calc(9px + env(safe-area-inset-bottom,0px));pointer-events:none}
 #grip{position:absolute;z-index:1000;right:0;bottom:0;width:34px;height:34px;background:linear-gradient(135deg,transparent 50%,rgba(255,165,0,.9) 50%)}
 #wait,#net{position:absolute;z-index:999;left:0;right:0;text-align:center;color:#fff;background:rgba(0,0,0,.6);font-size:13px;padding:6px 4px}
 #wait{top:50%;margin-top:28px}
@@ -739,8 +740,8 @@ body.fs #bBack{display:none!important}
   <div id="bPhone" class="btn" title="Center and follow my position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 1.5V5.5M12 18.5V22.5M1.5 12H5.5M18.5 12H22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
   <div id="bTr" class="btn" title="Map transparency"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3A9 9 0 0 0 12 21Z" fill="currentColor"/></svg></div>
   <div id="bRep" class="btn" title="Replay before loss"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 4.8V19.2M18 4.8V19.2" stroke="currentColor" stroke-width="1"/><path d="M3.6 6.2h1.4v1.6H3.6zM3.6 9.6h1.4v1.6H3.6zM3.6 13h1.4v1.6H3.6zM3.6 16.4h1.4V18H3.6zM19 6.2h1.4v1.6H19zM19 9.6h1.4v1.6H19zM19 13h1.4v1.6H19zM19 16.4h1.4V18H19z" fill="currentColor"/><path transform="translate(4.8 5.4) scale(0.6)" d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" fill="currentColor"/></svg></div>
-  <div id="bFl" style="display:none" class="btn" title="Flights from the Goggles"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M45 155A234 234 0 0 1 490 256"/><path d="M30 62V158H128"/><path d="M22 256A234 234 0 0 0 467 357"/><path d="M482 450V354H384"/><path d="M352 152L120 258L222 297L254 392Z"/></svg></div>
   <div id="bBk" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div id="bFl" style="display:none" class="btn" title="Flights from the Goggles"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M45 155A234 234 0 0 1 490 256"/><path d="M30 62V158H128"/><path d="M22 256A234 234 0 0 0 467 357"/><path d="M482 450V354H384"/><path d="M352 152L120 258L222 297L254 392Z"/></svg></div>
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
   <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. The position, flight path and clip stay on this phone until you exit the app, so you can press SAVE MAP again.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
@@ -1456,6 +1457,22 @@ setInterval(phoneTick,400);
 })();
 </script>
 <script>document.getElementById('bFl').addEventListener('click',function(){try{window.GVMap.openFlights();}catch(e){}});</script>
-<script>document.getElementById('bBk').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{window.GVMap.flightBack();}catch(x){}});</script>
+<style>
+#bAdd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:2001;white-space:nowrap;background:#ffa500;color:#000;font:bold 15px sans-serif;letter-spacing:.5px;padding:13px 24px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.6);cursor:pointer}
+#bAdd:active{background:#ffc04d}
+#bPhone{display:none!important}
+#ld{position:fixed;left:0;top:0;right:0;bottom:0;z-index:3000;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.8);color:#fff;font:bold 14px sans-serif}
+#ld i{width:44px;height:44px;border:5px solid #444;border-top-color:#ffa500;border-radius:50%;margin-bottom:14px;animation:ldr .8s linear infinite}
+@keyframes ldr{to{transform:rotate(360deg)}}
+</style>
+<div id="bAdd">ADD FOR SAVE MAP</div>
+<div id="ld"><i></i>Loading...</div>
+<script>
+document.getElementById('bAdd').addEventListener('click',function(){
+  var ld=document.getElementById('ld');ld.style.display='flex';
+  setTimeout(function(){try{window.GVMap.addForSave();}catch(e){ld.style.display='none';}},900);
+});
+</script>
 <div id="gvBanner">THIS FLIGHT IS FROM THE GOGGLES LOGS</div>
+<script>document.getElementById('bBk').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{window.GVMap.flightBack();}catch(x){}});</script>
 </body></html>

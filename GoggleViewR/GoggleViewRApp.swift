@@ -319,7 +319,7 @@ final class ViewModel: ObservableObject {
     /// (0.9 s, decelerate), stays 2.5 s, then slides back up and fades (0.9 s, accelerate).
     /// Called when the head bar is hidden and on a finger drag of more than 20 pt anywhere on the screen (`GvTouchWatch`).
     func showArrow() {
-        guard landscape, headHidden, !videoFs, !mapFs else { hideArrowNow(); return }
+        guard landscape, headHidden, !full, !videoFs, !mapFs else { hideArrowNow(); return }
         if arrowState == 1 { return }                       // APK: already sliding in / holding
         arrowWork?.cancel()
         arrowState = 1
@@ -393,6 +393,15 @@ final class ViewModel: ObservableObject {
         let w = DispatchWorkItem { [weak self] in self?.toast = nil }
         toastWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: w)
+    }
+
+    /// APK `addForSave` + `takeLog`: close the flight pages and hand the track to the live map, which holds it on screen
+    /// (fullscreen) until SAVE MAP or DISCARD.
+    func addFlightForSave(_ json: String) {
+        GogglesFlightStore.shared.closeAll()
+        guard !json.isEmpty, let d = try? JSONSerialization.data(withJSONObject: [json]),
+              let arr = String(data: d, encoding: .utf8) else { return }
+        mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({pending:\(arr)[0]})")
     }
 
     /// APK `GvrArrow.click`: the chevron was tapped -> head bar back, stage back to its normal height.
@@ -865,7 +874,7 @@ struct ContentView: View {
 
                 // v0.1.15: goggles flight list / flight map, fullscreen above everything else
                 if flights.page != .closed {
-                    GogglesFlightsRoot(store: flights, transport: vm.transport)
+                    GogglesFlightsRoot(store: flights, transport: vm.transport, onAddForSave: { vm.addFlightForSave($0) })
                         .frame(width: w, height: h)
                 }
 
@@ -884,7 +893,7 @@ struct ContentView: View {
 
                 // APK GvrArrow: 64x44 dp hollow orange chevron, top centre, 11.5 dp below the top of the stage,
                 // slides 36 dp down while fading in, and back up while fading out. Tap = show the head bar.
-                if land && vm.headHidden && vm.arrowState != 0 && !vfs && !vm.mapFs {
+                if land && vm.headHidden && vm.arrowState != 0 && !vm.full && !vfs && !vm.mapFs {
                     Button { vm.showHead() } label: {
                         ArrowDownShape()
                             .frame(width: 64, height: 44)
@@ -907,9 +916,10 @@ struct ContentView: View {
                 vm.relayoutSoon()
             }
             .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
+            .onChange(of: vm.full) { if $0 { vm.hideArrowNow() } }
         }
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
-        .statusBarHidden(vm.videoFs)
+        .statusBarHidden(vm.videoFs || flights.page != .closed)
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {

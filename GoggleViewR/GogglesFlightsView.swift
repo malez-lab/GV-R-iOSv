@@ -2,13 +2,14 @@ import SwiftUI
 
 // v0.1.15 - fullscreen pages opened from the new button under Replay in the fullscreen map:
 //   * GogglesFlightListView : "Flight Data" list (last 3 flights stored on the goggles), pulled on open
-//   * GogglesFlightMapScreen: the fullscreen map page for one of them (gvmap.html in flight mode)
+//   * GogglesFlightMapScreen: the fullscreen map page for one of them (gvflight.html, with ADD FOR SAVE MAP)
 
 private let gvOrange = Color(red: 1.0, green: 0.647, blue: 0.0)
 
 struct GogglesFlightsRoot: View {
     @ObservedObject var store: GogglesFlightStore
     let transport: AccessoryTransport
+    let onAddForSave: (String) -> Void
 
     var body: some View {
         ZStack {
@@ -19,119 +20,134 @@ struct GogglesFlightsRoot: View {
             case .list:
                 GogglesFlightListView(store: store, transport: transport)
             case .map(let id):
-                GogglesFlightMapScreen(store: store, flightID: id)
+                FlightMapPanel(json: store.trackJSON(id), onBack: { store.backToList() },
+                               onAddForSave: { onAddForSave(store.trackJSON(id)) })
+                    .background(Color.black)
             }
         }
     }
 }
 
-// MARK: - list page
+// MARK: - list page (APK mod.gvflights.FlightsActivity, same sizes and colours)
+
+private let gvStroke = Color(white: 165.0 / 255.0)
+private let gvDim = Color(white: 107.0 / 255.0)
+
+/// APK `FlightsActivity.Chevron`
+private struct BackChevron: Shape {
+    func path(in r: CGRect) -> Path {
+        let m = min(r.width, r.height) * 0.3
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX + m * 0.45, y: r.midY - m))
+        p.addLine(to: CGPoint(x: r.midX - m * 0.55, y: r.midY))
+        p.addLine(to: CGPoint(x: r.midX + m * 0.45, y: r.midY + m))
+        return p
+    }
+}
 
 struct GogglesFlightListView: View {
     @ObservedObject var store: GogglesFlightStore
     let transport: AccessoryTransport
 
+    private static let idle = "Last 3 flights from the goggles. The pulled logs are erased when you exit the app."
+
     var body: some View {
         VStack(spacing: 0) {
             header
             statusLine
-            openLine
             ScrollView {
                 VStack(spacing: 10) {
-                    ForEach(store.rows) { row in
-                        Button { store.openFlight(row.id) } label: {
-                            FlightRowView(row: row)
+                    // like the APK the cards appear together, once every log has been read
+                    if store.phase == .done {
+                        ForEach(store.rows.filter { $0.state == .ready }) { row in
+                            Button { store.openFlight(row.id) } label: { FlightRowView(row: row) }
+                                .buttonStyle(.plain)
+                                .disabled(row.log == nil || store.opening)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(row.state != .ready || store.opening)
-                    }
-                    if store.rows.isEmpty {
-                        Text(emptyText)
-                            .font(.system(size: 14))
-                            .foregroundColor(.gray)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 40)
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
         }
         .background(Color.black)
     }
 
-    private var emptyText: String {
-        switch store.phase {
-        case .working: return "Reading the goggles..."
-        case .failed: return "Nothing to show."
-        default: return "No flights."
-        }
-    }
-
     private var header: some View {
-        HStack {
-            Button { store.closeAll() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 20, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 44, height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray, lineWidth: 1))
-            }
-            .accessibilityLabel("Back")
-            Spacer()
+        ZStack {
             Text("Flight Data")
-                .font(.system(size: 20, weight: .bold))
+                .font(.system(size: 17, weight: .bold))
                 .foregroundColor(.white)
-            Spacer()
-            Button { store.sync(transport: transport) } label: {
-                Text("SYNC")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(gvOrange)
-                    .padding(.horizontal, 12)
-                    .frame(height: 44)
-                    .overlay(RoundedRectangle(cornerRadius: 4).stroke(gvOrange, lineWidth: 1))
+            HStack {
+                Button { store.closeAll() } label: {
+                    BackChevron()
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+                        .frame(width: 40, height: 36)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(gvStroke, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Back")
+                Spacer()
+                Button { store.sync(transport: transport) } label: {
+                    Text("SYNC")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(gvOrange)
+                        .padding(.horizontal, 10)
+                        .frame(height: 36)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(gvOrange, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                .opacity(busy ? 0.4 : 1)
             }
         }
         .padding(.horizontal, 14)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.vertical, 8)
     }
 
-    @ViewBuilder
-    private var openLine: some View {
-        if let m = store.openMsg {
-            HStack(spacing: 8) {
-                if store.opening { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: gvOrange)) }
-                Text(m).font(.system(size: 13)).foregroundColor(store.opening ? gvOrange : Color(red: 1, green: 0.42, blue: 0.42))
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
-        }
+    private var busy: Bool {
+        if store.opening { return true }
+        if case .working = store.phase { return true }
+        return false
     }
 
-    @ViewBuilder
-    private var statusLine: some View {
+    /// The single status line of the APK: progress, errors, or the idle text.
+    private var statusText: String {
+        if let m = store.openMsg { return m }
         switch store.phase {
-        case .idle:
-            EmptyView()
         case .working(let msg):
-            HStack(spacing: 8) {
-                ProgressView().progressViewStyle(CircularProgressViewStyle(tint: gvOrange))
-                Text(msg).font(.system(size: 13)).foregroundColor(.white)
+            if let i = store.rows.firstIndex(where: { if case .pulling = $0.state { return true } else { return false } }) {
+                return "Reading the goggles... \(i + 1)/\(store.rows.count)"
             }
-            .padding(.bottom, 10)
-        case .done:
-            Text("Last 3 flights from the goggles. The pulled logs are erased when you exit the app.")
-                .font(.system(size: 12)).foregroundColor(.gray)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20).padding(.bottom, 10)
+            return msg
         case .failed(let msg):
-            Text(msg)
-                .font(.system(size: 13)).foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20).padding(.bottom, 10)
+            return msg
+        case .done:
+            for r in store.rows {
+                if case .failed(let msg) = r.state { return "Could not pull a flight: \(msg). Details are in the app log." }
+            }
+            return Self.idle
+        case .idle:
+            return Self.idle
         }
+    }
+
+    private var statusLine: some View {
+        HStack(spacing: 0) {
+            if busy {
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: gvStroke))
+                    .scaleEffect(0.9)
+                    .frame(width: 18, height: 18)
+            }
+            Text(statusText)
+                .font(.system(size: 13))
+                .foregroundColor(gvDim)
+                .padding(.leading, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
     }
 }
 
@@ -139,71 +155,39 @@ private struct FlightRowView: View {
     let row: GogglesFlightStore.Row
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(dateText)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
-                Text(subText)
-                    .font(.system(size: 13))
-                    .foregroundColor(.gray)
-            }
-            Spacer(minLength: 8)
-            status
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.system(size: 17, weight: .bold)).foregroundColor(.white)
+            Text(subtitle).font(.system(size: 13)).foregroundColor(Color(white: 208.0 / 255.0))
+            Text(detail).font(.system(size: 13)).foregroundColor(gvDim)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .frame(maxWidth: .infinity)
-        .background(Color(white: 0.11))
+        .background(Color(white: 28.0 / 255.0))
         .cornerRadius(8)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(row.state == .ready ? gvOrange : Color(white: 0.25), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.25), lineWidth: 1))
         .contentShape(Rectangle())
     }
 
-    private var dateText: String {
+    private var title: String {
+        guard let log = row.log else { return row.flight.id.components(separatedBy: "/").last ?? row.flight.id }
         let f = DateFormatter()
         f.dateFormat = "MMM d, yyyy   HH:mm"
-        return f.string(from: row.flight.date)
+        return f.string(from: Date(timeIntervalSince1970: Double(log.startMs) / 1000.0))
     }
 
-    private var subText: String {
-        var parts = ["Flight record"]
-        if let d = row.flight.duration {
-            let s = Int(d.rounded())
-            parts.append(String(format: "about %d:%02d", s / 60, s % 60))
-        }
-        parts.append(ByteCountFormatter.string(fromByteCount: Int64(row.flight.size), countStyle: .file))
-        return parts.joined(separator: "  |  ")
+    private var subtitle: String {
+        guard let log = row.log else { return row.parseError ?? "" }
+        return log.aircraft.isEmpty ? "Goggles session" : log.aircraft
     }
 
-    @ViewBuilder
-    private var status: some View {
-        switch row.state {
-        case .waiting:
-            Text("WAITING").font(.system(size: 12, weight: .bold)).foregroundColor(.gray)
-        case .pulling(let p):
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("\(Int(p * 100))%").font(.system(size: 12, weight: .bold)).foregroundColor(gvOrange)
-                ProgressView(value: p).progressViewStyle(LinearProgressViewStyle(tint: gvOrange)).frame(width: 80)
-            }
-        case .ready:
-            Image(systemName: "chevron.right").font(.system(size: 16, weight: .bold)).foregroundColor(gvOrange)
-        case .failed(let msg):
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("FAILED").font(.system(size: 12, weight: .bold)).foregroundColor(Color(red: 1, green: 0.42, blue: 0.42))
-                Text(msg).font(.system(size: 10)).foregroundColor(.gray).lineLimit(2).frame(maxWidth: 140, alignment: .trailing)
-            }
-        }
+    private var detail: String {
+        guard let log = row.log else { return "This log format is not supported yet." }
+        let dist = log.distanceM >= 1000 ? String(format: "%.2f km", log.distanceM / 1000) : "\(whole(log.distanceM)) m"
+        let t = whole(log.totalS)
+        let m = t / 60, s = t % 60
+        return "\(m) minute\(m == 1 ? "" : "s") \(s) second\(s == 1 ? "" : "s")   •   D: \(dist)   •   H: \(whole(log.maxH)) m"
     }
-}
 
-// MARK: - map page
-
-struct GogglesFlightMapScreen: View {
-    @ObservedObject var store: GogglesFlightStore
-    let flightID: String
-
-    var body: some View {
-        FlightMapPanel(json: store.trackJSON(flightID), onBack: { store.backToList() })
-            .background(Color.black)
-    }
+    /// Rounded, and 0 for the nonsense a damaged header can hold (Int() would crash on NaN).
+    private func whole(_ v: Double) -> Int { v.isFinite && abs(v) < 1e9 ? Int(v.rounded()) : 0 }
 }

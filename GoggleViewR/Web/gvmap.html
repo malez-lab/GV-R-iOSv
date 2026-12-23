@@ -679,6 +679,9 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
 @keyframes dtapblink{0%,100%{color:#000}50%{color:#8a8a8a}}
 body.fs #dtap{display:none!important}
 #bRep{display:none;left:6px;right:auto;top:6px}
+#bFl{left:6px;right:auto;top:52px}
+body:not(.fs) #bFl{display:none!important}
+body.fs #bFl{left:auto;right:10px;top:210px}
 #grip{position:absolute;z-index:1000;right:0;bottom:0;width:34px;height:34px;background:linear-gradient(135deg,transparent 50%,rgba(255,165,0,.9) 50%)}
 #wait,#net{position:absolute;z-index:999;left:0;right:0;text-align:center;color:#fff;background:rgba(0,0,0,.6);font-size:13px;padding:6px 4px}
 #wait{top:50%;margin-top:28px}
@@ -688,15 +691,10 @@ body.fs #dtap{display:none!important}
 #sl{position:absolute;z-index:1000;box-sizing:border-box;height:30px;background:rgba(0,0,0,.65);border:1px solid #FFA500;border-radius:4px;display:flex;align-items:center;padding:0 8px;color:#fff;font-size:12px}
 #sl input{flex:1;min-width:0;margin:0 8px;height:24px;touch-action:none;accent-color:#FFA500}
 #sl span{white-space:nowrap}
-/* centred in the space left of the 44px "<" button (right:10 + 44 + 10 = 64) so the two never collide, also on small phones */
-#bBar{display:none;position:absolute;z-index:1001;left:10px;right:64px;bottom:14px;justify-content:center;gap:28px}
+#bBar{display:none;position:absolute;z-index:1001;left:50%;bottom:12px;transform:translateX(-50%);gap:28px}
 body.fs #bBar{display:flex}
 #bSave,#bDisc{padding:9px 18px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:14px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
 #bDisc{color:#ff6b6b;border-color:#ff6b6b;margin-left:40px}
-@media (max-width:420px){#bBar{gap:10px}#bDisc{margin-left:14px}}
-/* landscape: nothing to dodge but the corner button - SAVE MAP / DISCARD go back to the exact centre */
-@media (orientation:landscape){#bBar{left:50%;right:auto;transform:translateX(-50%)}}
-@media (max-width:350px){#bBar{gap:6px}#bSave,#bDisc{padding:9px 10px;font-size:13px;letter-spacing:.5px}#bDisc{margin-left:6px}}
 #bDisc.off{color:#777;border-color:#555;opacity:.6;pointer-events:none}
 #dlg{display:none;position:absolute;z-index:2000;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center}
 #dlgp{background:#222;border:1px solid #FFA500;border-radius:6px;padding:18px;max-width:80%;color:#fff;text-align:center;font-size:15px}
@@ -713,7 +711,7 @@ body.fs .btn svg{width:32px;height:32px;margin:5px auto}
 body.fs #bCenter{top:10px}
 body.fs #bTrack{top:64px}
 body.fs #bPhone{display:block;top:118px}
-body.fs #bRep{left:10px;right:auto;top:max(110px,calc(50% - 22px))}
+body.fs #bRep{left:auto;right:10px;top:266px}
 body:not(.fs) #bRep{display:none!important}
 body.fs .leaflet-control-zoom a{width:40px!important;height:40px!important;line-height:40px!important;font-size:26px!important}
 body.fs #grip,body.fs #bTr,body.fs #sl{display:none!important}
@@ -721,20 +719,12 @@ body.fs #box{border-radius:0;left:0!important;top:0!important;width:100%!importa
 body.split #grip,body.split #bTr,body.split #sl{display:none!important}
 body.split #box{border-radius:0}
 #bBack{display:none}
-/* fullscreen-map "<": same 44x44 box as the arrow / track / phone-GPS buttons (body.fs .btn),
-   bottom-right corner in portrait and landscape. */
-#bBk{display:none}
-body.fs #bBk{display:block;top:auto;bottom:10px}
 body.fs #bBack{display:none!important}
-#bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bBk.pr,#bRep.pr,#bFl.pr,#bTr.pr,#bFl:active,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bBk:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
+#bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bRep.pr,#bFl.pr,#bTr.pr,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
 #bDisc.off.pr,#bDisc.off:active{background:rgba(0,0,0,.75)}
-/* v0.1.15: goggles flights button (under the replay button, fullscreen map only) */
-#bFl{display:none;left:6px;right:auto;top:6px}
-body.fs #bFl{display:block;left:10px;right:auto;top:calc(max(110px,calc(50% - 22px)) + 54px)}
-body:not(.fs) #bFl{display:none!important}
-#bFl svg{width:24px;height:24px;margin:4px auto}
-body.fs #bFl svg{width:30px;height:30px;margin:7px auto}
 </style></head><body class="idle">
+<div id="ld" style="position:fixed;left:0;top:0;right:0;bottom:0;z-index:3000;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.8);color:#fff;font:bold 14px sans-serif"><i style="width:44px;height:44px;border:5px solid #444;border-top-color:#ffa500;border-radius:50%;margin-bottom:14px;animation:ldr .8s linear infinite"></i>Loading...</div>
+<style>@keyframes ldr{to{transform:rotate(360deg)}}</style>
 <div id="box">
   <div id="map"></div>
   <div id="dtap">DOUBLE TAP</div>
@@ -745,10 +735,10 @@ body.fs #bFl svg{width:30px;height:30px;margin:7px auto}
   <div id="bPhone" class="btn" title="Center and follow my position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 1.5V5.5M12 18.5V22.5M1.5 12H5.5M18.5 12H22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
   <div id="bTr" class="btn" title="Map transparency"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3A9 9 0 0 0 12 21Z" fill="currentColor"/></svg></div>
   <div id="bRep" class="btn" title="Replay before loss"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 4.8V19.2M18 4.8V19.2" stroke="currentColor" stroke-width="1"/><path d="M3.6 6.2h1.4v1.6H3.6zM3.6 9.6h1.4v1.6H3.6zM3.6 13h1.4v1.6H3.6zM3.6 16.4h1.4V18H3.6zM19 6.2h1.4v1.6H19zM19 9.6h1.4v1.6H19zM19 13h1.4v1.6H19zM19 16.4h1.4V18H19z" fill="currentColor"/><path transform="translate(4.8 5.4) scale(0.6)" d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" fill="currentColor"/></svg></div>
-  <div id="bFl" class="btn" title="Goggles flights"><svg viewBox="0 0 512 512"><g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M26 58V164H130"/><path d="M40.5 164.3A234 234 0 0 1 490 256"/><path d="M486 454V348H382"/><path d="M471.5 347.7A234 234 0 0 1 22 256"/><path d="M352 150L116 255L215 290L255 395Z"/></g></svg></div>
+  <div id="bBk" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div id="bFl" class="btn" title="Flights from the Goggles"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M45 155A234 234 0 0 1 490 256"/><path d="M30 62V158H128"/><path d="M22 256A234 234 0 0 0 467 357"/><path d="M482 450V354H384"/><path d="M352 152L120 258L222 297L254 392Z"/></svg></div>
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
-  <div id="bBk" class="btn" title="Back to main menu"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. The position, flight path and clip stay on this phone until you exit the app, so you can press SAVE MAP again.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
   <div id="grip"></div>
 </div>
@@ -769,7 +759,6 @@ var bCenter=document.getElementById('bCenter'),bTrack=document.getElementById('b
 var waitEl=document.getElementById('wait'),netEl=document.getElementById('net');
 var MINW=150,MINH=130,SL=30,pinTR=false,fs=false,saved=null,split=false,splitSaved=null,splitPin=false,splitPinMR=false;
 var bTr=document.getElementById('bTr'),slOn=false,bPhone=document.getElementById('bPhone');
-var bFl=document.getElementById('bFl');
 var sl=document.getElementById('sl'),ta=document.getElementById('ta'),tv=document.getElementById('tv');
 
 var S={};
@@ -1255,8 +1244,7 @@ window.gvSplit=function(on){
   layout();
   [60,250,700].forEach(function(d){setTimeout(function(){layout();},d);});
 };
-// Native side calls this when the web view got a new size / became visible (portrait slot 1 pt -> real height):
-// re-run the layout from the real viewport and make Leaflet re-measure and reload tiles.
+// iOS: the web view got a new size / became visible -> lay out again and let Leaflet re-measure
 window.gvRelayout=function(){try{layout();map.invalidateSize(true);}catch(e){}};
 window.gvOpenFs=function(){if(!fs){toggleFs();}};
 window.gvBack=function(){if(fs){toggleFs();}};
@@ -1292,7 +1280,7 @@ function endDrag(){
   if(drag){drag=null;box.classList.remove('moving');map.dragging.enable();save();saveUser();}
 }
 box.addEventListener('pointerdown',function(e){
-  if(e.target===grip||e.target===bCenter||e.target===bTrack||e.target===bPhone||e.target===bBack||e.target===bTr||e.target===bRep||e.target===bFl||e.target===bSave||e.target===bDisc||e.target===bBk||(e.target.closest&&e.target.closest('#dlg'))||(e.target.closest&&e.target.closest('.leaflet-control')))return;
+  if(e.target===grip||e.target===bCenter||e.target===bTrack||e.target===bPhone||e.target===bBack||e.target===bTr||e.target===bRep||e.target===bSave||e.target===bDisc||e.target===document.getElementById('bBk')||(e.target.closest&&e.target.closest('#dlg'))||(e.target.closest&&e.target.closest('.leaflet-control')))return;
   if(!e.isPrimary){if(lp&&lp.t){clearTimeout(lp.t);}lp=null;return;}
   lp={id:e.pointerId,x:e.clientX,y:e.clientY,t:setTimeout(startDrag,450)};
 },true);
@@ -1364,6 +1352,7 @@ function bearing(a,b){
   return (Math.atan2(y,x)/r+360)%360;
 }
 function onFix(lat,lon){
+  if(preview)return;
   var ll=L.latLng(lat,lon);
   if(savedMode){
     if(ll.distanceTo(savedLast)<=2.5){pend=[];diffSince=null;return;}
@@ -1394,10 +1383,10 @@ function onFix(lat,lon){
   if(follow){map.panTo(ll,{animate:false});}
 }
 // Saved map: kept on the phone until a new, different position keeps arriving for 5 s
-var savedMode=false,savedLast=null,pend=[],diffSince=null;
+var savedMode=false,savedLast=null,pend=[],diffSince=null,preview=false;
 var bSave=document.getElementById('bSave'),flashT=null;
 var bDisc=document.getElementById('bDisc'),dlg=document.getElementById('dlg');
-function updSave(){clearTimeout(flashT);bSave.textContent=savedMode?'SAVED':'SAVE MAP';bDisc.className=savedMode?'':'off';repShow();}
+function updSave(){clearTimeout(flashT);bSave.textContent=savedMode?'SAVED':'SAVE MAP';bDisc.className=(savedMode||preview)?'':'off';repShow();}
 function flash(t){bSave.textContent=t;clearTimeout(flashT);flashT=setTimeout(updSave,1500);}
 function saveMap(){
   var P=pts.slice();
@@ -1406,11 +1395,11 @@ function saveMap(){
   var arr=P.map(function(q){return [Math.round(q.lat*1e6)/1e6,Math.round(q.lng*1e6)/1e6];});
   try{window.GVMap.saveMap(JSON.stringify({p:arr,h:heading,z:map.getZoom()}));}catch(e){flash('SAVE FAILED');return;}
   // hold the map on the saved position until a different position keeps arriving for 5 s
-  pts=P;line.setLatLngs(pts);savedLast=P[P.length-1];savedMode=true;pend=[];diffSince=null;
+  pts=P;line.setLatLngs(pts);savedLast=P[P.length-1];savedMode=true;preview=false;pend=[];diffSince=null;
   updSave();
 }
 bSave.addEventListener('click',saveMap);
-bDisc.addEventListener('click',function(){if(savedMode){dlg.style.display='flex';}});
+bDisc.addEventListener('click',function(){if(preview){cancelPreview();return;}if(savedMode){dlg.style.display='flex';}});
 document.getElementById('dNo').addEventListener('click',function(){dlg.style.display='none';});
 document.getElementById('dYes').addEventListener('click',discardMap);
 function discardMap(){
@@ -1434,11 +1423,34 @@ function loadSaved(){
   map.setView(savedLast,o.z||17,{animate:false});
 }
 loadSaved();
+// A flight log handed over by ADD FOR SAVE MAP: hold it on screen until SAVE MAP (or DISCARD)
+var ldEl=document.getElementById('ld'),ldT=null;
+function takeLog(){
+  var s='';try{s=window.GVMap.takeLog();}catch(e){return;}
+  if(!s)return;
+  var o=null;try{o=JSON.parse(s);}catch(e){return;}
+  if(!o||!o.p||!o.p.length)return;
+  clearTimeout(ldT);ldEl.style.display='flex';
+  pts=o.p.map(function(a){return L.latLng(a[0],a[1]);});
+  var last=pts[pts.length-1];
+  preview=true;savedMode=false;savedLast=null;pend=[];diffSince=null;
+  line.setLatLngs(pts);have=true;waitEl.style.display='none';
+  heading=(typeof o.h==='number')?o.h:null;
+  marker.addTo(map);marker.setLatLng(last);setAc();
+  follow=true;followPhone=false;btns();dlg.style.display='none';updSave();
+  function show(){window.gvOpenFs();map.invalidateSize();map.setView(last,o.z||17,{animate:false});}
+  show();setTimeout(show,700);
+  ldT=setTimeout(function(){show();ldEl.style.display='none';},1200);
+}
+function cancelPreview(){
+  preview=false;pts=[];line.setLatLngs(pts);have=false;heading=null;map.removeLayer(marker);
+  waitEl.style.display='';lastN=-1;updSave();loadSaved();
+}
+setInterval(takeLog,300);
 var bRep=document.getElementById('bRep');
 function repShow(){if(!bRep)return;var ok=false;try{ok=!!window.GVMap.hasClip()&&savedMode&&!window.GVMap.live();}catch(e){}bRep.style.display=ok?'block':'none';}
 window.gvClip=repShow;
 bRep.addEventListener('click',function(){try{window.GVMap.replay();}catch(e){}});
-bFl.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{window.GVMap.flights();}catch(x){}});
 repShow();setInterval(repShow,1000);
 var lastN=-1;
 function poll(){
@@ -1466,4 +1478,16 @@ setInterval(phoneTick,400);
   ['pointerup','pointercancel','touchend','touchcancel','mouseup'].forEach(function(n){ document.addEventListener(n,up,true); });
 })();
 </script>
+<script>document.getElementById('bFl').addEventListener('click',function(){try{window.GVMap.openFlights();}catch(e){}});</script>
+<style>/* iOS only: "<" + SAVE MAP / DISCARD in one row (as in the earlier iOS build), raised above "Map tiles unavailable".
+   html body = higher specificity than the page's own rules */
+#bBk{display:none}
+html body.fs #bBk{display:block;left:auto;right:10px;top:auto;bottom:32px}
+html body #net{bottom:0;z-index:1001;background:#700808}
+html body #bBk.pr,html body #bBk:active{background:rgba(51,181,229,.4)}
+html body.fs #bBar{left:10px;right:64px;bottom:36px;transform:none;justify-content:center}
+@media (max-width:420px){html body.fs #bBar{gap:10px}html body.fs #bDisc{margin-left:14px}}
+@media (orientation:landscape){html body.fs #bBar{left:50%;right:auto;transform:translateX(-50%)}}
+@media (max-width:350px){html body.fs #bBar{gap:6px}html body.fs #bSave,html body.fs #bDisc{padding:9px 10px;font-size:13px;letter-spacing:.5px}html body.fs #bDisc{margin-left:6px}}
+</style>
 </body></html>

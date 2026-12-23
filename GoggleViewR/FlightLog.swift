@@ -31,6 +31,12 @@ final class FlightLog {
     var auxVersion = 0
     var department = 3
     var recordsOffset = 0
+    // summary shown on the Flight Data cards (APK FlightLog, "details" block of the header)
+    var startMs: UInt64 = 0
+    var distanceM = 0.0
+    var totalS = 0.0
+    var maxH = 0.0
+    var aircraft = ""
 
     private init(_ bytes: [UInt8]) { d = bytes }
 
@@ -42,6 +48,7 @@ final class FlightLog {
     static func i16(_ b: [UInt8], _ i: Int) -> Int { Int(Int16(truncatingIfNeeded: u16(b, i))) }
     static func i64(_ b: [UInt8], _ i: Int) -> UInt64 { u32(b, i) | (u32(b, i + 4) << 32) }
     static func f64(_ b: [UInt8], _ i: Int) -> Double { Double(bitPattern: i64(b, i)) }
+    static func f32(_ b: [UInt8], _ i: Int) -> Double { Double(Float(bitPattern: UInt32(truncatingIfNeeded: u32(b, i)))) }
 
     /// Java's Arrays.copyOfRange: the part past the end is zero filled.
     static func copyRange(_ b: [UInt8], _ from: Int, _ to: Int) -> [UInt8] {
@@ -164,6 +171,14 @@ final class FlightLog {
         let blockLen = u16(bytes, 101)
         guard blockType == 0 else { throw FlightLogError("unexpected header block") }
         guard 103 + blockLen <= bytes.count else { throw FlightLogError("damaged flight record header") }
+        let x = xorDecode(copyRange(bytes, 103, 103 + blockLen), 0)
+        var info = copyRange(x, 3, max(3, u16(x, 1) + 3))
+        if info.count < 400 { info += [UInt8](repeating: 0, count: 400 - info.count) }
+        f.startMs = i64(info, 91)
+        f.distanceM = f32(info, 115) * 1000.0
+        f.totalS = Double(Int32(truncatingIfNeeded: u32(info, 119))) / 1000.0
+        f.maxH = f32(info, 123)
+        f.aircraft = String(decoding: info[280..<312].prefix(while: { $0 != 0 }), as: UTF8.self)
         let i = 100 + blockLen + 3
         if u8(bytes, i) == 1 {
             f.auxVersion = u16(bytes, i + 3)

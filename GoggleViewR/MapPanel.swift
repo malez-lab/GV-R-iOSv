@@ -23,6 +23,8 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
     /// v0.1.15: this handler belongs to the "flight from the goggles logs" map (no live data, nothing is saved).
     var flightMode = false
     var onFlightBack: (() -> Void)?
+    /// "ADD FOR SAVE MAP" on the log map (APK FlightMapActivity.Bridge.addForSave)
+    var onAddForSave: (() -> Void)?
     init(_ vm: ViewModel?) { self.vm = vm }
 
     /// `flightTrack` = the track JSON of a flight from the goggles logs (`{"p":[[lat,lon],...],"h":..,"z":17}`): the log map page
@@ -33,7 +35,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         let arr = (try? JSONSerialization.data(withJSONObject: [saved])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
         (function(){
-          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true};
+          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true, pending:""};
           window.__gvSet = function(o){ for (var k in o) S[k]=o[k]; };
           function post(n,a){ try{ return window.webkit.messageHandlers.GVMap.postMessage({n:n,a:(a===undefined?null:a)}); }catch(e){ return Promise.resolve(null); } }
           window.GVMap = {
@@ -47,7 +49,8 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
             unpin:function(){ post('unpin'); }, replay:function(){ post('replay'); },
-            flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); },
+            flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); }, addForSave:function(){ post('addForSave'); },
+            takeLog:function(){ var s=S.pending; S.pending=''; return s; },
             log:function(m){ post('log',String(m)); },
             fs:function(on){ post('fs',!!on); },
             boxRect:function(l,t,w,h){ post('boxRect',[l,t,w,h]); }
@@ -76,6 +79,10 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         let a = d["a"]
         if n == "flightBack" {
             DispatchQueue.main.async { [weak self] in self?.onFlightBack?() }
+            replyHandler(nil, nil); return
+        }
+        if n == "addForSave" {
+            DispatchQueue.main.async { [weak self] in self?.onAddForSave?() }
             replyHandler(nil, nil); return
         }
         // The flight map shares this handler but must never touch the live map, the saved map or the clip.
@@ -170,6 +177,7 @@ struct MapPanel: UIViewRepresentable {
 struct FlightMapPanel: UIViewRepresentable {
     let json: String
     let onBack: () -> Void
+    let onAddForSave: () -> Void
 
     func makeUIView(context: Context) -> MapWebView {
         let cfg = WKWebViewConfiguration()
@@ -180,6 +188,7 @@ struct FlightMapPanel: UIViewRepresentable {
         let h = MapHandler(nil)
         h.flightMode = true
         h.onFlightBack = onBack
+        h.onAddForSave = onAddForSave
         ucc.addScriptMessageHandler(h, contentWorld: .page, name: "GVMap")
         cfg.userContentController = ucc
         let wv = MapWebView(frame: .zero, configuration: cfg)

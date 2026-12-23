@@ -2,6 +2,26 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
 
+## 0.1.62
+(app version stays 0.1.15)
+- Fullscreen map: the "Map tiles unavailable" line covers the map credit at the bottom; SAVE MAP / DISCARD / `<` sit just above it.
+
+## 0.1.61
+(app version stays 0.1.15)
+- Fullscreen map: SAVE MAP / DISCARD / `<` are back in one row as before, raised above the "Map tiles unavailable" line.
+- The down arrow no longer appears on the About page (landscape, head bar hidden), like the APK.
+- Flight Data list and goggles-log map hide the status bar (APK fullscreen theme).
+
+## 0.1.60
+(app version stays 0.1.15)
+- **Fullscreen map = the Android page.** `gvmap.html` is the APK's page again (flights button and replay button in the right-hand
+  column, SAVE MAP / DISCARD centred, "Loading..." overlay). Only iOS additions: the `<` button (bottom right) and `gvRelayout`.
+- **ADD FOR SAVE MAP** on the goggles-log map (`gvflight.html`): the track moves to the live map and stays there until SAVE MAP or
+  DISCARD. `<` sits in the same row, above the banner.
+- **Flight Data list = the Android screen**: same header, status line and cards (date, aircraft, duration, distance, max height);
+  cards appear after all records are read.
+Pages checked in headless Chromium (375x627, 320x548, 667x375). Swift not compiled or tested on hardware.
+
 ## 0.1.59
 (app version stays 0.1.15)
 - **Flight records now open on the map.** The Android build (`GoggleViewR_v0_1_15_5_.apk`, decompiled with apktool 3.0.3 + jadx) already
