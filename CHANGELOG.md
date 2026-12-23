@@ -2,6 +2,10 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
 
+## 0.1.63
+(app version stays 0.1.15)
+- Landscape fullscreen map: flights and replay buttons moved up so the replay button does not overlap `<`.
+
 ## 0.1.62
 (app version stays 0.1.15)
 - Fullscreen map: the "Map tiles unavailable" line covers the map credit at the bottom; SAVE MAP / DISCARD / `<` sit just above it.

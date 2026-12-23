@@ -1484,6 +1484,9 @@ setInterval(phoneTick,400);
 #bBk{display:none}
 html body.fs #bBk{display:block;left:auto;right:10px;top:auto;bottom:32px}
 html body #net{bottom:0;z-index:1001;background:#700808}
+/* short landscape screens: flights and replay move up so replay does not run into "<" */
+@media (orientation:landscape) and (max-height:430px){html body.fs #bFl{top:172px}html body.fs #bRep{top:226px}}
+@media (orientation:landscape) and (max-height:340px){html body.fs #bRep{top:172px;right:64px}}
 html body #bBk.pr,html body #bBk:active{background:rgba(51,181,229,.4)}
 html body.fs #bBar{left:10px;right:64px;bottom:36px;transform:none;justify-content:center}
 @media (max-width:420px){html body.fs #bBar{gap:10px}html body.fs #bDisc{margin-left:14px}}
