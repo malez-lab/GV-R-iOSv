@@ -140,13 +140,13 @@ struct GogglesFlightListView: View {
         HStack(spacing: 0) {
             if busy {
                 ProgressView()
-                    .progressViewStyle(CircularProgressViewStyle(tint: gvStroke))
+                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
                     .scaleEffect(0.9)
                     .frame(width: 18, height: 18)
             }
             Text(statusText)
                 .font(.system(size: 13))
-                .foregroundColor(gvDim)
+                .foregroundColor(.white)
                 .padding(.leading, 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

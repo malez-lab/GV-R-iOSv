@@ -703,6 +703,7 @@ final class GogglesFlightStore: ObservableObject {
             c.setKeepalive(false)
             c.stop()
             GvLog.log("flights: sync done")
+            prefetchKeys()
             return
         }
         let f = rows[i].flight
@@ -731,6 +732,19 @@ final class GogglesFlightStore: ObservableObject {
                 self.pull(i + 1, c, gen, flag: 0x00)
             }
         })
+    }
+
+    /// Right after a sync, get and save the key of every pulled record (if there is internet), so it can be opened offline later.
+    private func prefetchKeys() {
+        let urls = rows.filter { $0.state == .ready && $0.log != nil }.map { localURL($0.flight) }
+        DispatchQueue.global(qos: .utility).async {
+            for u in urls {
+                guard let data = try? Data(contentsOf: u), let log = try? FlightLog.parse([UInt8](data)) else { continue }
+                DjiApi.fetchKeychains(apiKey: DjiApiKey.builtin, body: log.keychainRequestJson()) { result in
+                    if case .failure(let e) = result { GvLog.log("flights: key not saved yet: \(e.localizedDescription)") }
+                }
+            }
+        }
     }
 
     private func fail(_ e: Error, _ gen: Int) {

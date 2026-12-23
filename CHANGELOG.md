@@ -2,6 +2,11 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
 
+## 0.1.66
+(app version stays 0.1.15)
+- Flight Data: the status text and spinner under the title are white.
+- Flight keys from DJI are fetched right after a sync and saved on the phone, so a flight seen once with internet opens offline.
+
 ## 0.1.65
 (app version stays 0.1.15)
 - Offline map: the internet is checked every 10 s, so the map switches even when no new tiles are requested or old ones come from cache.

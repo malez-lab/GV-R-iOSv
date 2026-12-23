@@ -1,5 +1,6 @@
 import CommonCrypto
 import Foundation
+import CryptoKit
 
 // v0.1.15 - reads a DJI flight record (DJIFlightRecord_*.txt, format version 13 / 14) pulled from the goggles.
 // Port of the log reader of the Android app (mod.gvflights.FlightLog / DjiApi). The records are scrambled (XOR) and the
@@ -275,6 +276,12 @@ enum DjiApi {
 
     static func fetchKeychains(apiKey: String, body: String,
                                completion: @escaping (Result<[FlightLog.Keychain], Error>) -> Void) {
+        // keys of a record never change: use the saved answer, so a record seen before opens without internet
+        let saved = cacheURL(body)
+        if let f = saved, let data = try? Data(contentsOf: f), let chains = try? parseKeychains(data) {
+            DispatchQueue.main.async { completion(.success(chains)) }
+            return
+        }
         var req = URLRequest(url: url, timeoutInterval: 30)
         req.httpMethod = "POST"
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "'", with: "")
@@ -300,25 +307,46 @@ enum DjiApi {
                 done(.failure(FlightLogError("DJI server answered \(code): \(txt)")))
                 return
             }
-            guard let root = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else {
-                done(.failure(FlightLogError("DJI answered with something that is not JSON"))); return
+            do {
+                let out = try parseKeychains(bytes)
+                // only an answer that really holds keys is worth keeping
+                if let f = saved, out.contains(where: { !$0.m.isEmpty }) { try? bytes.write(to: f, options: .atomic) }
+                done(.success(out))
+            } catch {
+                done(.failure(error))
             }
-            if let res = root["result"] as? [String: Any], let c = (res["code"] as? NSNumber)?.intValue, c != 0 {
-                done(.failure(FlightLogError("DJI: " + ((res["msg"] as? String) ?? "error")))); return
-            }
-            var out = [FlightLog.Keychain]()
-            for group in (root["data"] as? [[[String: Any]]]) ?? [] {
-                let kc = FlightLog.Keychain()
-                for e in group {
-                    let fpName = (e["featurePoint"] as? String) ?? ""
-                    let fp = Int(fpName.split(separator: "_").last ?? "") ?? 8
-                    let iv = Data(base64Encoded: (e["aesIv"] as? String) ?? "", options: .ignoreUnknownCharacters) ?? Data()
-                    let key = Data(base64Encoded: (e["aesKey"] as? String) ?? "", options: .ignoreUnknownCharacters) ?? Data()
-                    if iv.count == 16, key.count == 32 { kc.m[fp] = (iv: [UInt8](iv), key: [UInt8](key)) }
-                }
-                out.append(kc)
-            }
-            done(.success(out))
         }.resume()
+    }
+
+    /// Application Support/dji_keys/<SHA-256 of the request>. Not part of the "erased on exit" flight logs.
+    private static func cacheURL(_ body: String) -> URL? {
+        let fm = FileManager.default
+        guard let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let dir = base.appendingPathComponent("dji_keys", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let name = SHA256.hash(data: Data(body.utf8)).map { String(format: "%02x", $0) }.joined()
+        return dir.appendingPathComponent(name + ".json")
+    }
+
+    private static func parseKeychains(_ bytes: Data) throws -> [FlightLog.Keychain] {
+        guard let root = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else {
+            throw FlightLogError("DJI answered with something that is not JSON")
+        }
+        if let res = root["result"] as? [String: Any], let c = (res["code"] as? NSNumber)?.intValue, c != 0 {
+            throw FlightLogError("DJI: " + ((res["msg"] as? String) ?? "error"))
+        }
+        var out = [FlightLog.Keychain]()
+        for group in (root["data"] as? [[[String: Any]]]) ?? [] {
+            let kc = FlightLog.Keychain()
+            for e in group {
+                let fpName = (e["featurePoint"] as? String) ?? ""
+                let fp = Int(fpName.split(separator: "_").last ?? "") ?? 8
+                let iv = Data(base64Encoded: (e["aesIv"] as? String) ?? "", options: .ignoreUnknownCharacters) ?? Data()
+                let key = Data(base64Encoded: (e["aesKey"] as? String) ?? "", options: .ignoreUnknownCharacters) ?? Data()
+                if iv.count == 16, key.count == 32 { kc.m[fp] = (iv: [UInt8](iv), key: [UInt8](key)) }
+            }
+            out.append(kc)
+        }
+        return out
     }
 }
