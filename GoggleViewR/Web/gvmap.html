@@ -728,18 +728,12 @@ body.fs #bBk{display:block;top:auto;bottom:10px}
 body.fs #bBack{display:none!important}
 #bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bBk.pr,#bRep.pr,#bFl.pr,#bTr.pr,#bFl:active,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bBk:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
 #bDisc.off.pr,#bDisc.off:active{background:rgba(0,0,0,.75)}
-/* v0.1.15: goggles flights button (under the replay button, fullscreen map only) and the goggles-log flight view */
+/* v0.1.15: goggles flights button (under the replay button, fullscreen map only) */
 #bFl{display:none;left:6px;right:auto;top:6px}
 body.fs #bFl{display:block;left:10px;right:auto;top:calc(max(110px,calc(50% - 22px)) + 54px)}
 body:not(.fs) #bFl{display:none!important}
 #bFl svg{width:24px;height:24px;margin:4px auto}
 body.fs #bFl svg{width:30px;height:30px;margin:7px auto}
-body.flight #bFl,body.flight #bRep,body.flight #bBar,body.flight #dlg{display:none!important}
-#flbar{display:none;position:absolute;z-index:1001;left:10px;right:64px;bottom:14px;min-height:44px;box-sizing:border-box;align-items:center;justify-content:center;text-align:center;padding:6px 12px;background:rgba(0,0,0,.75);color:#FFA500;border:1px solid #FFA500;border-radius:4px;font-size:13px;font-weight:bold;letter-spacing:1px;pointer-events:none}
-body.flight #flbar{display:flex}
-@media (orientation:landscape){#flbar{left:50%;right:auto;transform:translateX(-50%);max-width:calc(100% - 140px)}}
-#flnote{display:none;position:absolute;z-index:999;left:0;right:0;top:50%;margin-top:-30px;text-align:center;color:#fff;background:rgba(0,0,0,.65);font-size:14px;padding:10px 14px}
-body.flight #flnote.on{display:block}
 </style></head><body class="idle">
 <div id="box">
   <div id="map"></div>
@@ -755,7 +749,6 @@ body.flight #flnote.on{display:block}
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
   <div id="bBk" class="btn" title="Back to main menu"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <div id="flbar">THIS FLIGHT IS FROM THE GOGGLES LOGS</div><div id="flnote"></div>
   <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. The position, flight path and clip stay on this phone until you exit the app, so you can press SAVE MAP again.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
   <div id="grip"></div>
 </div>
@@ -777,8 +770,6 @@ var waitEl=document.getElementById('wait'),netEl=document.getElementById('net');
 var MINW=150,MINH=130,SL=30,pinTR=false,fs=false,saved=null,split=false,splitSaved=null,splitPin=false,splitPinMR=false;
 var bTr=document.getElementById('bTr'),slOn=false,bPhone=document.getElementById('bPhone');
 var bFl=document.getElementById('bFl');
-// v0.1.15: a flight read from the goggles logs opens this same page in "flight" mode (native side injects GVMap.flight())
-var FLIGHT=null;try{FLIGHT=window.GVMap.flight();}catch(e){FLIGHT=null;}
 var sl=document.getElementById('sl'),ta=document.getElementById('ta'),tv=document.getElementById('tv');
 
 var S={};
@@ -1344,7 +1335,7 @@ bPhone.addEventListener('click',function(){
   phoneTick();
   if(phoneLL){map.setView(phoneLL,Math.max(map.getZoom(),15),{animate:false});}
 });
-function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(FLIGHT){try{window.GVMap.flightBack();}catch(x){}return;}if(fs){toggleFs();}}
+function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){toggleFs();}}
 bBack.addEventListener('click',goBack);
 document.getElementById('bBk').addEventListener('click',goBack);
 bTr.addEventListener('click',function(){slOn=!slOn;btns();slKick();});
@@ -1460,37 +1451,9 @@ function poll(){
   if(!(isFinite(lat)&&isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180))return;
   onFix(lat,lon);
 }
-if(!FLIGHT){setInterval(poll,500);poll();}
+setInterval(poll,500);
+poll();
 setInterval(phoneTick,400);
-
-// ===== v0.1.15: flight mode (a flight from the goggles logs) =====
-function fitFlight(P){
-  try{map.invalidateSize(true);map.fitBounds(L.latLngBounds(P),{padding:[70,70],maxZoom:19,animate:false});}catch(e){}
-}
-function initFlight(){
-  document.body.classList.add('flight');
-  waitEl.style.display='none';
-  if(!fs){toggleFs();}
-  var P=[];
-  try{P=(FLIGHT.p||[]).map(function(a){return L.latLng(a[0],a[1]);});}catch(e){P=[];}
-  if(P.length){
-    have=true;pts=P;
-    if(!map.hasLayer(line)){line.addTo(map);}
-    line.setLatLngs(pts);
-    heading=(typeof FLIGHT.h==='number')?FLIGHT.h:null;
-    var last=P[P.length-1];
-    marker.addTo(map);marker.setLatLng(last);setAc();
-    L.circleMarker(P[0],{radius:7,color:'#000',weight:2,fillColor:'#4CD964',fillOpacity:1,interactive:false}).addTo(map);
-    follow=false;btns();
-    fitFlight(P);
-    [150,600,1500].forEach(function(d){setTimeout(function(){fitFlight(P);},d);});
-  }else{
-    var n=document.getElementById('flnote');
-    n.textContent=FLIGHT.note||'No flight track in this log';
-    n.className='on';
-  }
-}
-if(FLIGHT){initFlight();}
 })();
 </script><script>(function(){var lr='';function p(){try{var b=document.getElementById('box');if(!b||!window.GVMap||!GVMap.boxRect)return;var r=b.getBoundingClientRect();var k=[r.left,r.top,r.width,r.height].map(function(v){return Math.round(v)}).join();if(k!==lr){lr=k;GVMap.boxRect(r.left,r.top,r.width,r.height);}}catch(e){}}setInterval(p,300);document.addEventListener('pointerdown',p,true);window.addEventListener('resize',p);})();</script>
 <script>

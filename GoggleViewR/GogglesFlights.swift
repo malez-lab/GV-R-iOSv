@@ -454,7 +454,7 @@ struct GogglesFlight: Identifiable, Equatable {
 enum GogglesFlightList {
     static let prefix = "DJIFlightRecord_"
 
-    /// The newest `count` flight records of a goggles directory listing (`target_path_list`), newest first.
+    /// The newest `count` flight records of a goggles directory listing (`target_path_list`), newest first (by file name).
     /// Listing times are UTC ("2026-12-17 03:14:22"); the start time in the file name is the goggles' local clock.
     static func parse(_ data: Data, count: Int = 3) -> [GogglesFlight] {
         var d = data
@@ -482,20 +482,17 @@ enum GogglesFlightList {
             var stem = String(name.dropFirst(prefix.count).dropLast(4))        // 2026-12-19_[06-25-15]
             stem = stem.replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
             let size = Int((e["size"] as? String) ?? "") ?? (e["size"] as? NSNumber)?.intValue ?? 0
-            out.append(GogglesFlight(id: stem.replacingOccurrences(of: "_", with: " "), path: path, size: size,
+            // the Android app requests the path with "//" folded to "/" (proven on a real goggles)
+            out.append(GogglesFlight(id: stem.replacingOccurrences(of: "_", with: " "), path: path.replacingOccurrences(of: "//", with: "/"), size: size,
                                      end: end, start: local.date(from: stem)))
         }
-        out.sort { $0.end > $1.end }
+        // newest first by file name (= start time on the goggles' clock), like the Android app
+        out.sort { $0.id > $1.id }
         return Array(out.prefix(count))
     }
 }
 
-// MARK: - track decoder
-
-struct GogglesFlightTrack {
-    var points: [[Double]] = []        // [lat, lon]
-    var note = ""
-}
+// MARK: - helpers for the pulled files
 
 enum GogglesFlightTrackDecoder {
     /// First bytes of a pulled file (empty when the file is not there).
@@ -506,22 +503,6 @@ enum GogglesFlightTrackDecoder {
     }
 
     static func hex(_ b: [UInt8]) -> String { b.map { String(format: "%02x", $0) }.joined() }
-
-    /// Reads the coordinates of a pulled flight record.
-    /// Not implemented yet: the format of the goggles' DJIFlightRecord files was not known when this was written.
-    /// The version byte (offset 8 of a DJI flight record) is shown in the note and the first 64 bytes of every pulled file are
-    /// written to the log (Save log), so the format can be added from a real file. This is the one place a decoder plugs in.
-    static func decode(_ url: URL) -> GogglesFlightTrack {
-        let b = header(url, count: 16)
-        if b.isEmpty { return GogglesFlightTrack(points: [], note: "This flight has not been pulled from the goggles.") }
-        if b.count >= 4, Array(b[0..<4]) == Array("LOGH".utf8) {
-            return GogglesFlightTrack(points: [], note: "The goggles handed this file out in DJI's encrypted export container, so it holds no readable flight track.")
-        }
-        if b.count > 8 {
-            return GogglesFlightTrack(points: [], note: "Flight record pulled (format version \(b[8])). Reading its track is not implemented yet - use Save log and send it.")
-        }
-        return GogglesFlightTrack(points: [], note: "This file is too short to be a flight record.")
-    }
 }
 
 // MARK: - store (state of the list page)
@@ -542,6 +523,10 @@ final class GogglesFlightStore: ObservableObject {
     @Published var page: Page = .closed
     @Published var phase: Phase = .idle
     @Published var rows: [Row] = []
+    /// Status line while a flight record is being opened (reading, asking DJI for the key, decoding) or why it could not be.
+    @Published var openMsg: String? = nil
+    @Published var opening = false
+    private var tracks = [String: String]()          // flight id -> track JSON for the log map page
 
     private var client: GogglesFileClient?
     private var generation = 0
@@ -572,12 +557,70 @@ final class GogglesFlightStore: ObservableObject {
         generation += 1
         client?.stop()
         client = nil
+        opening = false
+        openMsg = nil
         page = .closed
     }
 
-    func openMap(_ id: String) {
-        guard let r = rows.first(where: { $0.id == id }), r.state == .ready else { return }
-        page = .map(id)
+    /// Tap on a flight: read the pulled record, get its key from DJI, decode the GPS track, open the log map.
+    func openFlight(_ id: String) {
+        guard !opening, let r = rows.first(where: { $0.id == id }), r.state == .ready else { return }
+        if tracks[id] != nil { page = .map(id); return }
+        opening = true
+        openMsg = "Reading the flight record..."
+        let url = localURL(r.flight)
+        let gen = generation
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let log: FlightLog
+            let request: String
+            do {
+                let data = try Data(contentsOf: url)
+                log = try FlightLog.parse([UInt8](data))
+                request = log.keychainRequestJson()
+            } catch {
+                DispatchQueue.main.async { self?.openFailed(error.localizedDescription, gen) }
+                return
+            }
+            DispatchQueue.main.async {
+                guard let self = self, gen == self.generation else { return }
+                GvLog.log("flights: record \(id) version \(log.version) aux \(log.auxVersion) dept \(log.department), asking DJI for the key")
+                self.openMsg = "Getting the flight key from DJI..."
+                DjiApi.fetchKeychains(apiKey: DjiApiKey.builtin, body: request) { [weak self] result in
+                    guard let self = self, gen == self.generation else { return }
+                    switch result {
+                    case .failure(let e):
+                        self.openFailed(e.localizedDescription, gen)
+                    case .success(let chains):
+                        // without keys the encrypted position records are just noise: never draw that as a track
+                        if chains.isEmpty || chains.allSatisfy({ $0.m.isEmpty }) {
+                            self.openFailed("DJI returned no keys for this flight record.", gen)
+                            return
+                        }
+                        self.openMsg = "Decoding the track..."
+                        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                            let pts = log.track(chains)
+                            let json = FlightLog.trackJSON(pts)
+                            DispatchQueue.main.async {
+                                guard let self = self, gen == self.generation else { return }
+                                GvLog.log("flights: record \(id): \(chains.count) keychain(s), \(pts.count) GPS position(s)")
+                                if json.isEmpty { self.openFailed("No GPS positions were recorded in this flight.", gen); return }
+                                self.tracks[id] = json
+                                self.opening = false
+                                self.openMsg = nil
+                                self.page = .map(id)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func openFailed(_ msg: String, _ gen: Int) {
+        guard gen == generation else { return }
+        GvLog.log("flights: could not open the record: \(msg)")
+        opening = false
+        openMsg = "Could not open this flight: " + msg
     }
 
     func backToList() { page = .list }
@@ -591,6 +634,9 @@ final class GogglesFlightStore: ObservableObject {
         client?.stop()
         Self.eraseAll()
         rows = []
+        tracks.removeAll()
+        opening = false
+        openMsg = nil
         guard transport.hasLink else {
             phase = .failed("Goggles not connected. Plug the phone into the goggles.")
             return
@@ -691,19 +737,5 @@ final class GogglesFlightStore: ObservableObject {
 
     // MARK: map data
 
-    func title(for f: GogglesFlight) -> String {
-        let df = DateFormatter()
-        df.dateStyle = .medium
-        df.timeStyle = .short
-        return df.string(from: f.date)
-    }
-
-    func trackJSON(_ id: String) -> String {
-        guard let r = rows.first(where: { $0.id == id }) else { return "null" }
-        let t = GogglesFlightTrackDecoder.decode(localURL(r.flight))
-        let obj: [String: Any] = ["title": title(for: r.flight), "p": t.points, "h": NSNull(), "note": t.note]
-        guard let d = try? JSONSerialization.data(withJSONObject: obj),
-              let s = String(data: d, encoding: .utf8) else { return "null" }
-        return s
-    }
+    func trackJSON(_ id: String) -> String { tracks[id] ?? "" }
 }

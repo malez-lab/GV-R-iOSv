@@ -1,6 +1,24 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.58).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
+
+## 0.1.59
+(app version stays 0.1.15)
+- **Flight records now open on the map.** The Android build (`GoggleViewR_v0_1_15_5_.apk`, decompiled with apktool 3.0.3 + jadx) already
+  reads these records: `mod.gvflights.FlightLog` / `DjiApi`. Ported to Swift as `FlightLog.swift`: format 13 / 14 header, XOR
+  keystream (CRC-64), key blobs -> DJI Open API (`dev.dji.com/openapi/v1/flight-records/keychains`, `Api-Key`) -> AES-256-CBC with a
+  chained IV -> GPS track. The DJI API key from the Android app is built in (`DjiApiKey.builtin`).
+- Tapping a flight in the list now shows `Reading the flight record...` / `Getting the flight key from DJI...` / `Decoding the track...`
+  and opens the map, or says why not (no internet, key rejected 403, version < 13, no GPS positions...). Needs internet on the phone.
+- **Log map page = `gvflight.html`** from the APK (live map page without the SAVE MAP / DISCARD / Replay bar, banner `THIS FLIGHT IS
+  FROM THE GOGGLES LOGS`, `gvFit()`), with only a `<` back button added (bottom-right like the live map's; the banner stops left of it).
+  It replaces the flight mode I had added to `gvmap.html`, which is back to the plain live map + the new flights button.
+- As in the Android app: the file path is requested with `//` folded to `/`, and the newest 3 records are chosen by file name.
+- Reader hardened: every byte read is bounds-checked (a damaged file gives an error, not a crash), and no key set from DJI = no track
+  (the encrypted position records would only be noise).
+- `tools/test_flightlog.py`: generates a version-13 record (scrambled records, AES-CBC chain, key-set switch); the APK's own Java reader
+  decodes the same bytes to the same 40 positions and builds the same key request (golden string in the test). Runs in CI.
+Not tested on hardware.
 
 ## 0.1.58
 (app version stays 0.1.15)

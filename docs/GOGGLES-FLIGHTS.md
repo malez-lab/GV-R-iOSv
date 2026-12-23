@@ -56,11 +56,28 @@ A probe log of the goggles (all of `/blackbox/`, 1962 entries) shows two kinds o
   **These are what the Flight Data list uses.** A record's end time is the file's modification time (UTC in the listing), its start
   time is in the name (goggles clock, read in the phone's time zone).
 
-The format of the records was not known when this was written (no file had been opened). The app therefore pulls them (flag `00`,
-falling back to `04`), checks the MD5 and writes the first 64 bytes of each to the log. If the file is an older, unencrypted
-flight-record version the track can be decoded; the newer versions are encrypted per record with keys fetched from DJI's servers.
-`GogglesFlightTrackDecoder.decode` must return `[lat, lon]` pairs; the page does the rest (green start dot, orange track,
-aircraft arrow at the last point). Until then the page shows the record's format version instead of a track.
+## Opening a record (track on the map)
+
+Format and method come from the Android build (`mod.gvflights`, decompiled with apktool / jadx); `FlightLog.swift` is a port of its reader.
+
+1. Tap a flight in the list. The pulled `DJIFlightRecord_*.txt` is parsed (`FlightLog.parse`): format version 13 or 14 is needed
+   (older ones are plain and not supported here), header at byte 100, aux block with the key-set version and department.
+2. The records (`type | len16 | data | 0xFF`) are scrambled with an XOR keystream (CRC-64 of a seed byte) and the ones holding the GPS
+   track are AES-256-CBC encrypted. The key blobs (record type 56, groups separated by type 50) are sent to DJI:
+   `POST https://dev.dji.com/openapi/v1/flight-records/keychains`, header `Api-Key`, body
+   `{"version":<aux>,"department":<n>,"keychainsArray":[[{"featurePoint":"FR_Standardization_Feature_Base_1","aesCiphertext":"<b64>"},...],...]}`.
+   The answer gives an IV (16 B) and a key (32 B) per feature point and group. **This needs internet** (the phone, not the goggles).
+3. The OSD records (type 1) are decrypted - the CBC chain continues from the last ciphertext block of the previous record of the same
+   feature point - and give lon / lat (radians, f64 at 0 / 8), altitude (i16 / 10 at 16), speed (u16 / 10 at 42); positions with a
+   GPS fix (flags at 33 / 34) are kept when there are at least two.
+4. The track `{"p":[[lat,lon],...],"h":<heading>,"z":17}` is handed to the log map page `gvflight.html` through `GVMap.loadMap()`.
+
+`gvflight.html` is the page of the Android app (the live map page without the SAVE MAP / DISCARD / Replay bar, with the banner
+`THIS FLIGHT IS FROM THE GOGGLES LOGS`) plus the `<` back button (bottom-right, the same 44x44 box as the live map's `<`; the banner stops
+left of it). `<` calls `GVMap.flightBack()` and returns to the list.
+
+The API key is `DjiApiKey.builtin` in `FlightLog.swift` (the SDK key of the DJI Open API app, the same one as `BUILTIN_KEY` in the Android
+app). It is only sent to `dev.dji.com`. Anyone who can read the repository or the IPA can read it.
 
 ## Erase on exit
 

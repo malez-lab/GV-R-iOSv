@@ -35,14 +35,15 @@ struct GogglesFlightListView: View {
         VStack(spacing: 0) {
             header
             statusLine
+            openLine
             ScrollView {
                 VStack(spacing: 10) {
                     ForEach(store.rows) { row in
-                        Button { store.openMap(row.id) } label: {
+                        Button { store.openFlight(row.id) } label: {
                             FlightRowView(row: row)
                         }
                         .buttonStyle(.plain)
-                        .disabled(row.state != .ready)
+                        .disabled(row.state != .ready || store.opening)
                     }
                     if store.rows.isEmpty {
                         Text(emptyText)
@@ -94,6 +95,19 @@ struct GogglesFlightListView: View {
         .padding(.horizontal, 14)
         .padding(.top, 8)
         .padding(.bottom, 10)
+    }
+
+    @ViewBuilder
+    private var openLine: some View {
+        if let m = store.openMsg {
+            HStack(spacing: 8) {
+                if store.opening { ProgressView().progressViewStyle(CircularProgressViewStyle(tint: gvOrange)) }
+                Text(m).font(.system(size: 13)).foregroundColor(store.opening ? gvOrange : Color(red: 1, green: 0.42, blue: 0.42))
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 10)
+        }
     }
 
     @ViewBuilder

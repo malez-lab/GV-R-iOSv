@@ -140,7 +140,7 @@ def parse(listing, tz_hours, count=3):
         start = datetime.datetime.strptime(stem, "%Y-%m-%d_%H-%M-%S").replace(tzinfo=datetime.timezone(datetime.timedelta(hours=tz_hours)))
         dur = (end - start).total_seconds()
         out.append((stem.replace("_", " "), end, start, dur if 0 < dur < 12 * 3600 else None, int(e["size"])))
-    out.sort(key=lambda x: x[1], reverse=True)
+    out.sort(key=lambda x: x[0], reverse=True)       # by file name (= start time), like the Android app
     return out[:count]
 
 def ent(name, t, size="1000"):

@@ -25,15 +25,15 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
     var onFlightBack: (() -> Void)?
     init(_ vm: ViewModel?) { self.vm = vm }
 
-    static func shimJS(flight: String? = nil) -> String {
-        // In flight mode the page must not pick up the saved live map nor the split state.
-        let saved = flight == nil ? (UserDefaults.standard.string(forKey: "gvmap_saved") ?? "") : ""
-        let split = (flight == nil && UserDefaults.standard.bool(forKey: "map_split")) ? "true" : "false"
-        let fl = flight ?? "null"
+    /// `flightTrack` = the track JSON of a flight from the goggles logs (`{"p":[[lat,lon],...],"h":..,"z":17}`): the log map page
+    /// (gvflight.html) reads it through `loadMap()` like the Android app does. Nil = the live map page (gvmap.html).
+    static func shimJS(flightTrack: String? = nil) -> String {
+        let saved = flightTrack ?? (UserDefaults.standard.string(forKey: "gvmap_saved") ?? "")
+        let split = (flightTrack == nil && UserDefaults.standard.bool(forKey: "map_split")) ? "true" : "false"
         let arr = (try? JSONSerialization.data(withJSONObject: [saved])).flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
         return """
         (function(){
-          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true, flight:\(fl)};
+          var S = window.__GVS = {phone:"", pos:"", split:\(split), saved:\(arr)[0], clip:false, live:true};
           window.__gvSet = function(o){ for (var k in o) S[k]=o[k]; };
           function post(n,a){ try{ return window.webkit.messageHandlers.GVMap.postMessage({n:n,a:(a===undefined?null:a)}); }catch(e){ return Promise.resolve(null); } }
           window.GVMap = {
@@ -47,7 +47,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
             unpin:function(){ post('unpin'); }, replay:function(){ post('replay'); },
-            flights:function(){ post('flights'); }, flight:function(){ return S.flight || null; }, flightBack:function(){ post('flightBack'); },
+            flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); },
             log:function(m){ post('log',String(m)); },
             fs:function(on){ post('fs',!!on); },
             boxRect:function(l,t,w,h){ post('boxRect',[l,t,w,h]); }
@@ -165,8 +165,8 @@ struct MapPanel: UIViewRepresentable {
     }
 }
 
-/// v0.1.15: the same map page (gvmap.html) in "flight" mode, for a flight read from the goggles logs. A second web view:
-/// the live map underneath keeps its own state.
+/// v0.1.15: the log map page (gvflight.html, the page of the Android app plus a "<" back button) for a flight read from the goggles
+/// logs. A second web view: the live map underneath keeps its own state.
 struct FlightMapPanel: UIViewRepresentable {
     let json: String
     let onBack: () -> Void
@@ -174,7 +174,9 @@ struct FlightMapPanel: UIViewRepresentable {
     func makeUIView(context: Context) -> MapWebView {
         let cfg = WKWebViewConfiguration()
         let ucc = WKUserContentController()
-        ucc.addUserScript(WKUserScript(source: MapHandler.shimJS(flight: json), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        ucc.addUserScript(WKUserScript(source: MapHandler.shimJS(flightTrack: json), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        // like the Android activity: open the page fullscreen and fit the track once it has loaded
+        ucc.addUserScript(WKUserScript(source: "window.gvOpenFs&&window.gvOpenFs();setTimeout(function(){window.gvFit&&window.gvFit();},150);setTimeout(function(){window.gvFit&&window.gvFit();},600);setTimeout(function(){window.gvFit&&window.gvFit();},1500);", injectionTime: .atDocumentEnd, forMainFrameOnly: true))
         let h = MapHandler(nil)
         h.flightMode = true
         h.onFlightBack = onBack
@@ -187,7 +189,7 @@ struct FlightMapPanel: UIViewRepresentable {
         wv.scrollView.backgroundColor = .black
         wv.scrollView.bounces = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never
-        if let page = Bundle.main.url(forResource: "gvmap", withExtension: "html", subdirectory: "Web") {
+        if let page = Bundle.main.url(forResource: "gvflight", withExtension: "html", subdirectory: "Web") {
             wv.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
         }
         return wv
