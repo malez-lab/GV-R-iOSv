@@ -170,8 +170,9 @@ private final class RepBox: UIView {
                             width: hs.width, height: hs.height)
         // bottom bar like the APK: padding 2 | play 36 | seek bar | time | 26 free on the right, where the grip sits
         playIco.frame = CGRect(x: 2, y: 2, width: 36, height: 36)
-        let tw: CGFloat = 58
-        timeL.frame = CGRect(x: bar.bounds.width - 26 - tw, y: 0, width: tw, height: barH)
+        // as wide as the text needs ("10:00 / 10:00" too), the seek bar takes what is left; 28 keeps it clear of the grip
+        let tw = ceil(timeL.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: barH)).width) + 1
+        timeL.frame = CGRect(x: bar.bounds.width - 28 - tw, y: 0, width: tw, height: barH)
         slider.frame = CGRect(x: 38, y: 0, width: max(20, timeL.frame.minX - 38), height: barH)
         grip.frame = CGRect(x: bounds.width - border - gripSize, y: bounds.height - border - gripSize,
                             width: gripSize, height: gripSize)
@@ -381,7 +382,10 @@ final class ReplayPopup: NSObject {
     }
 
     private func updateTime(_ pos: Double) {
-        box.timeL.text = fmtTime(pos) + " / " + fmtTime(dur)
+        let text = fmtTime(pos) + " / " + fmtTime(dur)
+        let lengthChanged = text.count != box.timeL.text?.count
+        box.timeL.text = text
+        if lengthChanged { box.setNeedsLayout() }
     }
 
     private func seek(_ s: Double) {

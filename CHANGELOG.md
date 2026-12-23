@@ -1,6 +1,10 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.59).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.67).
+
+## 0.1.67
+(app version stays 0.1.15)
+- Replay Before Loss popup: the time under the picture ("0:23 / 0:30") is no longer cut off.
 
 ## 0.1.66
 (app version stays 0.1.15)
