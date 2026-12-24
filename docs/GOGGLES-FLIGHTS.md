@@ -79,6 +79,12 @@ left of it). `<` calls `GVMap.flightBack()` and returns to the list.
 The API key is `DjiApiKey.builtin` in `FlightLog.swift` (the SDK key of the DJI Open API app, the same one as `BUILTIN_KEY` in the Android
 app). It is only sent to `dev.dji.com`. Anyone who can read the repository or the IPA can read it.
 
+## Incomplete syncs (v0.1.16)
+
+A pass that leaves a record missing is followed by a new export session that pulls only the missing ones (5 passes in all).
+If records are still missing, the next SYNC keeps the pulled ones and fetches the rest; everything is re-read only after a
+complete sync. A transfer that is quiet for 1 s gets the last progress ack again; it fails after 10 s.
+
 ## Erase on exit
 
 Files are written to `tmp/GogglesFlights/` and removed by: the Exit button (`ViewModel.exitApp`), `applicationWillTerminate`,

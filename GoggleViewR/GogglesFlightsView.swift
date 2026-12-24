@@ -127,9 +127,8 @@ struct GogglesFlightListView: View {
         case .failed(let msg):
             return msg
         case .done:
-            for r in store.rows {
-                if case .failed(let msg) = r.state { return "Could not pull a flight: \(msg). Details are in the app log." }
-            }
+            let got = store.rows.filter { $0.state == .ready }.count
+            if got < store.rows.count { return "Got \(got) of \(store.rows.count) flights. Tap SYNC to get the rest." }
             return Self.idle
         case .idle:
             return Self.idle

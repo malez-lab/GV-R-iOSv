@@ -120,7 +120,7 @@ final class GogglesFileClient {
     private var rxLogged = 0
     static let chunkSize = 976
 
-    private let transport: AccessoryTransport
+    let transport: AccessoryTransport
     private var seq: UInt16 = 0x2700
     private var tick: Timer?
     private var keepalive = false
@@ -149,6 +149,7 @@ final class GogglesFileClient {
         var acked = -1
         var md5 = Insecure.MD5()
         var lastRx = Date()
+        var lastNudge = Date.distantPast
         let progress: ((Int, Int) -> Void)?
         let done: (Result<Data, Error>) -> Void
         init(path: String, flag: UInt8, padTo: Int, url: URL?,
@@ -423,8 +424,19 @@ final class GogglesFileClient {
         if enterDone != nil, now > enterDeadline { tryEnter() }
         if let d = scanDone, now > scanDeadline { scanDone = nil; d(.failure(GogglesFileError.timeout)) }
         if let o = op {
-            if now.timeIntervalSince(o.lastRx) > 10 { fail(o, GogglesFileError.timeout); return }
-            if o.phase == .data { ackProgress(o, force: false) }
+            if now.timeIntervalSince(o.lastRx) > 10 {
+                GvLog.log("flights: transfer stalled (phase \(o.phase), \(o.received) of \(o.size) B, next block \(o.nextIdx))")
+                fail(o, GogglesFileError.timeout)
+                return
+            }
+            // v0.1.16: quiet for a second -> repeat the last ack, in case the goggles missed it (also after the last block,
+            // while waiting for the checksum)
+            if (o.phase == .data || o.phase == .digest), now.timeIntervalSince(o.lastRx) >= 1, now.timeIntervalSince(o.lastNudge) >= 1 {
+                o.lastNudge = now
+                ackProgress(o, force: true)
+            } else if o.phase == .data {
+                ackProgress(o, force: false)
+            }
         }
         if keepalive, now.timeIntervalSince(lastKeepalive) >= 1.0 {
             lastKeepalive = now
@@ -533,6 +545,11 @@ final class GogglesFlightStore: ObservableObject {
 
     private var client: GogglesFileClient?
     private var generation = 0
+    private var attempt = 1
+    private static let maxAttempts = 5
+
+    /// false while a flight of the list is still missing: the next sync then keeps what was already pulled.
+    private var complete: Bool { rows.allSatisfy { $0.state == .ready } }
 
     /// Pulled files live here until the app is closed.
     static var directory: URL {
@@ -562,6 +579,7 @@ final class GogglesFlightStore: ObservableObject {
         client = nil
         opening = false
         openMsg = nil
+        phase = .idle           // a sync cancelled here must not stay "working", or SYNC never runs again
         page = .closed
     }
 
@@ -635,9 +653,13 @@ final class GogglesFlightStore: ObservableObject {
         generation += 1
         let gen = generation
         client?.stop()
-        Self.eraseAll()
-        rows = []
-        tracks.removeAll()
+        attempt = 1
+        // only a complete set is thrown away; after an incomplete sync the pulled records are kept and the rest is fetched
+        if complete {
+            Self.eraseAll()
+            rows = []
+            tracks.removeAll()
+        }
         opening = false
         openMsg = nil
         guard transport.hasLink else {
@@ -685,7 +707,12 @@ final class GogglesFlightStore: ObservableObject {
                         let flights = GogglesFlightList.parse(data, count: 3)
                         GvLog.log("flights: \(flights.count) flight record(s) in \(dir) (\(data.count) B listing)")
                         if flights.isEmpty { self.list(c, gen, dirs: rest); return }
-                        self.rows = flights.map { Row(flight: $0) }
+                        let old = self.rows
+                        self.rows = flights.map { f in
+                            if let r = old.first(where: { $0.flight == f && $0.state == .ready }),
+                               FileManager.default.fileExists(atPath: self.localURL(f).path) { return r }
+                            return Row(flight: f)
+                        }
                         c.setKeepalive(true)
                         self.pull(0, c, gen, flag: 0x00)
                     }
@@ -698,14 +725,8 @@ final class GogglesFlightStore: ObservableObject {
     /// DJI Fly uses for the other logs) is tried once.
     private func pull(_ i: Int, _ c: GogglesFileClient, _ gen: Int, flag: UInt8) {
         guard gen == generation else { return }
-        guard i < rows.count else {
-            phase = .done
-            c.setKeepalive(false)
-            c.stop()
-            GvLog.log("flights: sync done")
-            prefetchKeys()
-            return
-        }
+        guard i < rows.count else { endPass(c, gen); return }
+        if rows[i].state == .ready { pull(i + 1, c, gen, flag: 0x00); return }
         let f = rows[i].flight
         phase = .working("Pulling flight \(i + 1) of \(rows.count)...")
         rows[i].state = .pulling(0)
@@ -732,6 +753,42 @@ final class GogglesFlightStore: ObservableObject {
                 self.pull(i + 1, c, gen, flag: 0x00)
             }
         })
+    }
+
+    /// All rows were tried once. Missing ones are retried in a new export session, up to `maxAttempts` passes.
+    private func endPass(_ c: GogglesFileClient, _ gen: Int) {
+        guard gen == generation else { return }
+        c.setKeepalive(false)
+        c.stop()
+        let got = rows.filter { $0.state == .ready }.count
+        guard got < rows.count, attempt < Self.maxAttempts else {
+            phase = .done
+            GvLog.log("flights: sync done, \(got) of \(rows.count) after \(attempt) attempt(s)")
+            prefetchKeys()
+            return
+        }
+        attempt += 1
+        GvLog.log("flights: \(got) of \(rows.count) pulled, attempt \(attempt) of \(Self.maxAttempts)")
+        phase = .working("Got \(got) of \(rows.count), trying again (\(attempt)/\(Self.maxAttempts))...")
+        let transport = c.transport
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self = self, gen == self.generation else { return }
+            guard transport.hasLink else { self.fail(GogglesFileError.noLink, gen); return }
+            let next = GogglesFileClient(transport: transport)
+            self.client = next
+            next.start()
+            next.enterExport { [weak self] r in
+                guard let self = self, gen == self.generation else { return }
+                switch r {
+                case .success:
+                    next.setKeepalive(true)
+                    self.pull(0, next, gen, flag: 0x00)
+                case .failure(let e):
+                    GvLog.log("flights: retry failed: \(e.localizedDescription)")
+                    self.endPass(next, gen)
+                }
+            }
+        }
     }
 
     /// Right after a sync, get and save the key of every pulled record (if there is internet), so it can be opened offline later.
