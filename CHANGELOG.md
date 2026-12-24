@@ -1,6 +1,13 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.15**. The entries below keep their own numbering (the newest is 0.1.67).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.16**. The entries below keep their own numbering (the newest is 0.1.67).
+
+## 0.1.68
+(app version 0.1.16)
+- A ▼ left of the scanner title; tapping the title or ▼ offers the other mode (WebRTC / RTMP Scanner). This replaces the 5-tap switch on the title.
+- Camera Settings resolution shows 4K, 2.7K, 1080p or 720p. The Live Stream size is unchanged.
+- Background #0f0f0f on the main screen, About page and Flight Data list.
+- Rounder QR pop ups.
 
 ## 0.1.67
 (app version stays 0.1.15)

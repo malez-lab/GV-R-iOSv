@@ -40,7 +40,7 @@ enum PressFX {
       function pressable(x){
         for (var i = 0; x && x !== document && i < 8; i++, x = x.parentNode) {
           if (x.nodeType !== 1 || x === document.body || x === document.documentElement) continue;
-          if (x.id === 'aboutver' || x.id === 'lbl' || x.id === 'stonesub' || x.id === 'stoneip') return null;   // version text and the title / server text (5-tap mode switch): no highlight
+          if (x.id === 'aboutver' || x.id === 'lbl' || x.id === 'lwrap' || x.id === 'ddm' || x.id === 'stonesub' || x.id === 'stoneip') return null;   // version text and the title / server text (5-tap mode switch): no highlight
           var tag = x.tagName;
           var yes = x.__gvClk || x.onclick || x.hasAttribute('onclick') || x.getAttribute('role') === 'button' ||
                     tag === 'A' || tag === 'BUTTON' || tag === 'SUMMARY' || tag === 'LABEL' ||

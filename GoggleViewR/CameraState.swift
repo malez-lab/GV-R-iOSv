@@ -30,6 +30,7 @@ struct CameraState: Equatable {
 
     /// resolution code -> (width, height)
     static let resolutions: [Int: (w: Int, h: Int)] = [
+        4: (1280, 720),     // 720p
         10: (1920, 1080),   // FHD 16:9
         45: (2688, 1512),   // 2.7K 16:9
         16: (3840, 2160),   // 4K 16:9
@@ -130,6 +131,12 @@ struct CameraState: Equatable {
     }
 
     // MARK: text (a.g.s / m / u), same strings as the APK
+
+    /// Short names for the panel only. The text sent over RTMP keeps WxH: the receiver reads the aspect ratio from it.
+    static func displayText(_ s: String) -> String {
+        [("1920x1080", "1080p"), ("1440x1080", "1080p"), ("2688x1512", "2.7K"), ("2688x2016", "2.7K"), ("3840x2160", "4K"), ("3840x2880", "4K"), ("1280x720", "720p")]
+            .reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+    }
 
     var resolutionText: String {
         guard let r = resCode, let res = Self.resolutions[r] else { return "Resolution: --" }

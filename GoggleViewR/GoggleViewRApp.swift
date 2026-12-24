@@ -507,7 +507,7 @@ final class ViewModel: ObservableObject {
         let state: [String: Any] = [
             "source": receiving ? (Date().timeIntervalSince(lastUsb) <= 2 ? usbSource : (wifiOn ? "Source: DJI Goggles 3 (Wi-Fi)" : usbSource)) : (detected ? usbSource : "Source: None"),
             "video": videoText(),
-            "cam": cam,
+            "cam": CameraState.displayText(cam),
             "land": landscape,
             "port": RtmpClient.shared.port,
             "logOn": UserDefaults.standard.bool(forKey: "log"),
@@ -573,7 +573,7 @@ struct DonateView: View {
             Text("Support GoggleView R").font(.headline)
             if let p = Bundle.main.path(forResource: "donate_qris", ofType: "png", inDirectory: "Web"),
                let img = UIImage(contentsOfFile: p) {
-                Image(uiImage: img).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(10)
+                Image(uiImage: img).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(18)
             }
             Button("Close") { pm.wrappedValue.dismiss() }
         }
@@ -589,7 +589,7 @@ struct QrDialog: View {
         VStack(spacing: 16) {
             Text("WebRTC Address").font(.headline)
             if let img = Self.qrImage(text) {
-                Image(uiImage: img).interpolation(.none).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(10)
+                Image(uiImage: img).interpolation(.none).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(18)
             }
             Text(text).font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
             Text("Scan on the same Wi-Fi").font(.footnote).foregroundColor(.secondary)
@@ -920,7 +920,7 @@ struct ContentView: View {
         }
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs || flights.page != .closed)
-        .background(Color.black.ignoresSafeArea())
+        .background((vm.videoFs ? Color.black : Color(white: 15.0 / 255.0)).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true

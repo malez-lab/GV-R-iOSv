@@ -1,10 +1,17 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-  html,body{margin:0;background:#000;color:#fff;font-family:sans-serif;-webkit-user-select:none;user-select:none}
+  html,body{margin:0;background:#0f0f0f;color:#fff;font-family:sans-serif;-webkit-user-select:none;user-select:none}
   body{padding:16px;text-align:left}
   .row{position:relative;display:flex;align-items:center;justify-content:space-between;text-align:left}
   .lbl{font-size:16px}
+  #lwrap{display:flex;align-items:center;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+  #dd{font-size:13px;color:#ffa400;padding:10px 10px 10px 2px}
+  #ddm{display:none;position:absolute;left:0;top:100%;margin-top:2px;z-index:20;background:#2b2b2b;border:1px solid #ffa400;border-radius:14px;padding:8px 16px;font-size:15px;white-space:nowrap;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
+  #ddm:active{background:#4a3a1c}
+  #ddm.dis:active{background:#2b2b2b}
+  #ddm.show{display:block}
+  #ddm.dis{color:#888;border-color:#666}
   .sub{font-size:12px;color:#aaa;margin-top:2px}
   .sw{width:52px;height:30px;border-radius:15px;background:#444;position:relative;flex:none;margin-left:12px;transition:background .2s}
   .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
@@ -28,9 +35,9 @@
   #rescan,#portbtn{border:1px solid #ffa400;border-radius:8px;padding:8px 12px;color:#ffa400;font-weight:bold;font-size:13px;flex:none;margin-left:10px}
   #rescan:active,#portbtn:active{background:#ffa400;color:#000}
   #btns{display:flex;align-items:center;flex:none}
-  #qrs{display:none;flex:none;width:52px;height:52px;margin-left:10px;background:#fff;border-radius:5px;overflow:hidden;line-height:0;cursor:pointer}
+  #qrs{display:none;flex:none;width:52px;height:52px;margin-left:10px;background:#fff;border-radius:9px;overflow:hidden;line-height:0;cursor:pointer}
   #qbig{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#000;z-index:9999;flex-direction:column;align-items:center;justify-content:center;text-align:center}
-  #qbigq{line-height:0;border-radius:12px;overflow:hidden}
+  #qbigq{line-height:0;border-radius:20px;overflow:hidden}
   #qbigu{color:#ffa400;font-size:16px;font-weight:bold;margin-top:12px;word-break:break-all;padding:0 14px}
   #qbigh{color:#999;font-size:12px;margin-top:6px}
   #prow{display:none;align-items:center;margin-top:8px}
@@ -59,9 +66,9 @@
   #exitbtn:active .exbg{fill:#FF1F1F;stroke:#FF1F1F}
   #about{margin-top:0;box-sizing:border-box;width:110px;height:32px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:bold;color:#ddd;background:none;border:1px solid #888;border-radius:8px}
   #about:active{background:#555;border-color:#999;color:#fff}
-  #aboutpg{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#000;z-index:50;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #aboutpg{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#0f0f0f;z-index:50;overflow-y:auto;-webkit-overflow-scrolling:touch}
   #aboutpg.show{display:block}
-  #aboutpg .bar{display:flex;align-items:center;padding:14px 12px;border-bottom:1px solid #222;position:sticky;top:0;background:#000}
+  #aboutpg .bar{display:flex;align-items:center;padding:14px 12px;border-bottom:1px solid #222;position:sticky;top:0;background:#0f0f0f}
   #aboutpg .back{font-size:22px;font-weight:bold;color:#ffa400;padding:4px 12px 4px 6px}
   #aboutpg .ttl2{font-size:18px;font-weight:bold;color:#fff}
   #aboutpg .body{padding:28px 20px 40px;text-align:center}
@@ -118,7 +125,7 @@
   body.radar #radar{width:auto;height:calc(100vh - 34px);max-width:100%;margin:0}
   body.radar #scantxt{position:absolute;left:0;right:0;bottom:2px;margin:0}
 </style></head><body>
-<div class="row"><div><div class="lbl" id="lbl">RTMP Scanner</div><div class="sub" id="st">Off</div></div><div id="up"><div id="upb"><svg width="64" height="44" viewBox="0 0 64 44"><defs><mask id="upm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="44"><rect width="64" height="44" fill="#fff"/><polyline points="18,29.46 32,15.45 46,29.46" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><polyline points="18,29.46 32,15.45 46,29.46" fill="none" stroke="#ffa400" stroke-width="6.1" stroke-linecap="round" stroke-linejoin="round" mask="url(#upm)"/></svg></div></div><div class="sw" id="sw"></div></div>
+<div class="row"><div id="lwrap"><div id="dd">&#9660;</div><div><div class="lbl" id="lbl">RTMP Scanner</div><div class="sub" id="st">Off</div></div></div><div id="ddm"></div><div id="up"><div id="upb"><svg width="64" height="44" viewBox="0 0 64 44"><defs><mask id="upm" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="44"><rect width="64" height="44" fill="#fff"/><polyline points="18,29.46 32,15.45 46,29.46" fill="none" stroke="#000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><polyline points="18,29.46 32,15.45 46,29.46" fill="none" stroke="#ffa400" stroke-width="6.1" stroke-linecap="round" stroke-linejoin="round" mask="url(#upm)"/></svg></div></div><div class="sw" id="sw"></div></div>
 
 <div id="radarbox"><canvas id="radar" width="600" height="600"></canvas><div id="wfeed">Waiting for Video Feed...</div><div id="scantxt"></div></div>
 
@@ -347,6 +354,7 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     st.textContent=S.status;
     var box=document.getElementById('stone'),ip=document.getElementById('stoneip'),sub=document.getElementById('stonesub'),rs=document.getElementById('rescan');
     document.getElementById('lbl').textContent=WM?'WebRTC':'RTMP Scanner';
+    var dm=document.getElementById('ddm'); dm.textContent=(WM?'RTMP Scanner':'WebRTC')+(S.on?' (turn off first)':''); dm.classList.toggle('dis',!!S.on);
     if(!WM) qrShow('');
     if(WM){
       if(S.stone){
@@ -446,7 +454,11 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     var t=Date.now(); if(t-mLast>2000) mTaps=0; mLast=t; mTaps++;
     if(mTaps>=5){ mTaps=0; try{ G.setWmode(!WM); }catch(e){} info(); ui(); }
   }
-  document.getElementById('lbl').addEventListener('click',modeTap);
+  var lw=document.getElementById('lwrap'),ddm=document.getElementById('ddm');
+  lw.addEventListener('click',function(){ info(); ui(); ddm.classList.toggle('show'); });
+  ddm.addEventListener('click',function(){ info(); if(S.on){ ui(); return; } try{ G.setWmode(!WM); }catch(x){} ddm.classList.remove('show'); setTimeout(function(){info();ui();},150); });
+  // touchstart, not click: iOS sends no click to the document for taps on plain areas
+  document.addEventListener('touchstart',function(e){ if(!lw.contains(e.target)&&!ddm.contains(e.target)) ddm.classList.remove('show'); },{passive:true});
   document.getElementById('stonesub').addEventListener('click',modeTap);
   // Port button stays hidden until the 'No server' text is tapped 5 times while no server is locked
   var nTaps=0,nLast=0,prow=document.getElementById('prow'),pin=document.getElementById('pin');
