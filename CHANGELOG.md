@@ -10,7 +10,9 @@
 - Pop ups (Check updates, discard warning, messages, Donate, WebRTC QR, replay) grow in from far away. Check updates has
   rounder corners. Messages, Donate and QR are now in-app cards instead of iOS alerts / sheets.
 - Smoother switches (RTMP Scanner / WebRTC and Map Overlay): they move as soon as they are tapped, with an eased knob.
-- Exit: the screen spins and is sucked into the Exit button before the app closes.
+- Exit: the screen is pulled into the Exit button like cloth before the app closes.
+- Leaving fullscreen video turns the screen back to how the phone is held, and the shrink-away is no longer cut off
+  by that rotation.
 Not compiled or tested on hardware.
 
 ## 0.1.70

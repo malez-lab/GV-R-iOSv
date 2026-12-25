@@ -46,13 +46,44 @@ enum GvOrientation {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     }
 
+    private static var before: UIInterfaceOrientation = .portrait     // how the screen was before fullscreen video
+    private static var freeing = 0
+
+    /// How the phone is being held; lying flat / unknown = how the screen was before fullscreen.
+    private static var held: UIInterfaceOrientation {
+        switch UIDevice.current.orientation {
+        case .portrait: return .portrait
+        case .landscapeLeft: return .landscapeRight
+        case .landscapeRight: return .landscapeLeft
+        default: return before
+        }
+    }
+
     /// `fullscreen` false = free again; true = landscape only, or (lock) only the landscape side it is in right now.
     static func update(fullscreen: Bool, lock: Bool) {
         var target: UIInterfaceOrientation = .portrait
+        freeing += 1
         if !fullscreen {
-            mask = .allButUpsideDown
+            // iOS keeps landscape when everything is allowed again, so first turn back to how the phone is held,
+            // and only then free the rotation
+            target = held
+            mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(target.rawValue))
+            let mine = freeing
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                guard mine == freeing else { return }
+                mask = .allButUpsideDown
+                if #available(iOS 16.0, *) {
+                    scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                } else {
+                    UIViewController.attemptRotationToDeviceOrientation()
+                }
+            }
         } else {
             let cur = scene?.interfaceOrientation ?? .portrait
+            if mask == .allButUpsideDown {
+                before = cur
+                UIDevice.current.beginGeneratingDeviceOrientationNotifications()
+            }
             if lock && cur.isLandscape {
                 mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(cur.rawValue))
                 target = cur
@@ -268,7 +299,11 @@ final class ViewModel: ObservableObject {
         guard !mapFs else { return }
         let on = !videoFs
         // from portrait the screen also rotates, so wait for that before animating
-        GvAnim.run(on ? .zoomIn : .zoomOut, settle: landscape && on ? 0.15 : 0.5) { setVideoFs(on) }
+        if on {
+            GvAnim.run(.zoomIn, settle: landscape ? 0.15 : 0.5) { setVideoFs(true) }
+        } else {
+            GvAnim.degrow { [weak self] in self?.setVideoFs(false) }   // shrinks first, then the screen turns back
+        }
     }
 
     func setVideoFs(_ on: Bool) {
