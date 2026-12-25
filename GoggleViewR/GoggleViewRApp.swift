@@ -2,6 +2,7 @@ import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import CoreMotion
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import WebKit
@@ -45,11 +46,15 @@ enum GvOrientation {
     private static var before: UIInterfaceOrientation = .portrait   // what the screen showed before fullscreen video
     private static var unlock: DispatchWorkItem?                    // pending "free again" after turning back to portrait
 
+    private static let motion = CMMotionManager()
+    private static var side: UIInterfaceOrientation = .landscapeRight   // landscape side of the fullscreen video
+
     static var scene: UIWindowScene? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     }
 
-    /// `fullscreen` true = landscape only, or (lock) only the landscape side it is in right now.
+    /// `fullscreen` true = landscape only, turning between the two sides by the motion sensor (`followSensor`), or
+    /// (lock) only the side it is in right now.
     /// false = back to what the screen showed before fullscreen, then free again. Allowing portrait is not enough: iOS
     /// keeps the forced landscape as long as it is still allowed, so portrait needs portrait-only for a moment.
     /// `UIDevice.current.orientation` is not asked here: forcing the rotation can overwrite it with landscape.
@@ -57,22 +62,19 @@ enum GvOrientation {
         var target: UIInterfaceOrientation = .portrait
         unlock?.cancel()
         unlock = nil
-        if fullscreen && !inFullscreen { before = scene?.interfaceOrientation ?? .portrait }
+        let entering = fullscreen && !inFullscreen
+        if entering { before = scene?.interfaceOrientation ?? .portrait }
         inFullscreen = fullscreen
         if !fullscreen {
             mask = before.isLandscape ? .allButUpsideDown : .portrait
             GvLog.log("rotate: leave fullscreen, before=\(before.rawValue) now=\(scene?.interfaceOrientation.rawValue ?? 0) device=\(UIDevice.current.orientation.rawValue)")
         } else {
             let cur = scene?.interfaceOrientation ?? .portrait
-            if lock && cur.isLandscape {
-                mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(cur.rawValue))
-                target = cur
-            } else {
-                mask = .landscape
-                // device landscapeLeft (home button on the right) is interface landscapeRight
-                target = UIDevice.current.orientation == .landscapeRight ? .landscapeLeft : .landscapeRight
-            }
+            if cur.isLandscape && (lock || entering) { side = cur }
+            mask = UIInterfaceOrientationMask(rawValue: 1 << UInt(side.rawValue))   // one side: we do the turning
+            target = side
         }
+        if fullscreen && !lock { followSensor() } else { motion.stopAccelerometerUpdates() }
         if #available(iOS 16.0, *) {
             scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
             scene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
@@ -88,6 +90,22 @@ enum GvOrientation {
             UIViewController.attemptRotationToDeviceOrientation()
         }
         if !fullscreen && mask == .portrait { unlockLater() }
+    }
+
+    /// iOS does not auto-rotate while Portrait Orientation Lock is on, so fullscreen video reads gravity itself.
+    /// Only the two landscape sides; held upright or lying flat keeps the current one.
+    private static func followSensor() {
+        guard motion.isAccelerometerAvailable, !motion.isAccelerometerActive else { return }
+        motion.accelerometerUpdateInterval = 0.2
+        motion.startAccelerometerUpdates(to: .main) { data, _ in
+            guard inFullscreen, motion.isAccelerometerActive, let g = data?.acceleration,
+                  abs(g.x) > 0.6, abs(g.x) > abs(g.y) else { return }
+            // gravity towards the phone's left edge = device landscapeLeft = interface landscapeRight
+            let want: UIInterfaceOrientation = g.x < 0 ? .landscapeRight : .landscapeLeft
+            guard want != side else { return }
+            side = want
+            update(fullscreen: true, lock: false)
+        }
     }
 
     /// The turn back to portrait is done: allow landscape again, so turning the phone works as usual.

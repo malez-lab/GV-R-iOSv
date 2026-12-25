@@ -1,6 +1,12 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.73).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.74).
+
+## 0.1.74
+(app version stays 0.1.17)
+- Fullscreen video turns between landscape and reverse landscape also with Portrait Orientation Lock on (motion
+  sensor). The fullscreen lock button still holds the current side.
+Not compiled or tested on hardware.
 
 ## 0.1.73
 (app version stays 0.1.17)
