@@ -41,16 +41,28 @@ private final class TextCache {
 /// to the current orientation); leaving fullscreen -> -1 (unspecified).
 enum GvOrientation {
     static var mask: UIInterfaceOrientationMask = .allButUpsideDown
+    private static var inFullscreen = false
+    private static var before: UIInterfaceOrientation = .portrait   // what the screen showed before fullscreen video
+    private static var unlock: DispatchWorkItem?                    // pending "free again" after turning back to portrait
 
     static var scene: UIWindowScene? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     }
 
-    /// `fullscreen` false = free again; true = landscape only, or (lock) only the landscape side it is in right now.
+    /// `fullscreen` true = landscape only, or (lock) only the landscape side it is in right now.
+    /// false = back to how the phone is held, then free again. Allowing portrait is not enough: iOS keeps the forced
+    /// landscape as long as it is still allowed, so a phone held upright needs portrait-only for a moment.
     static func update(fullscreen: Bool, lock: Bool) {
         var target: UIInterfaceOrientation = .portrait
+        unlock?.cancel()
+        unlock = nil
+        if fullscreen && !inFullscreen { before = scene?.interfaceOrientation ?? .portrait }
+        inFullscreen = fullscreen
         if !fullscreen {
-            mask = .allButUpsideDown
+            let held = UIDevice.current.orientation
+            // lying flat / unknown says nothing about how it is held: go back to what it was before fullscreen
+            let keepLandscape = held.isLandscape || (!held.isPortrait && before.isLandscape)
+            mask = keepLandscape ? .allButUpsideDown : .portrait
         } else {
             let cur = scene?.interfaceOrientation ?? .portrait
             if lock && cur.isLandscape {
@@ -72,6 +84,21 @@ enum GvOrientation {
             }
             UIViewController.attemptRotationToDeviceOrientation()
         }
+        if !fullscreen && mask == .portrait { unlockLater() }
+    }
+
+    /// The turn back to portrait is done: allow landscape again, so turning the phone works as usual.
+    private static func unlockLater() {
+        let w = DispatchWorkItem {
+            mask = .allButUpsideDown
+            if #available(iOS 16.0, *) {
+                scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            } else {
+                UIViewController.attemptRotationToDeviceOrientation()
+            }
+        }
+        unlock = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: w)
     }
 
     static var safeInsets: UIEdgeInsets {

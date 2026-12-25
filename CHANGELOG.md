@@ -1,6 +1,12 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.69).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.72).
+
+## 0.1.72
+(app version stays 0.1.17)
+- Leaving fullscreen video with the phone held upright turns the screen back to portrait (it stayed in landscape).
+  Held in landscape, the screen stays in landscape.
+Not compiled or tested on hardware.
 
 ## 0.1.71
 (app version stays 0.1.17)
