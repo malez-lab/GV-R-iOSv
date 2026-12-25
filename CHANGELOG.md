@@ -11,8 +11,8 @@
   rounder corners. Messages, Donate and QR are now in-app cards instead of iOS alerts / sheets.
 - Smoother switches (RTMP Scanner / WebRTC and Map Overlay): they move as soon as they are tapped, with an eased knob.
 - Exit: the screen is pulled into the Exit button like cloth before the app closes.
-- Leaving fullscreen video turns the screen back to how the phone is held, and the shrink-away is no longer cut off
-  by that rotation.
+- Leaving fullscreen video: the shrink-away runs before the screen turns, so the rotation no longer cuts it off.
+  The rotation code itself is unchanged.
 Not compiled or tested on hardware.
 
 ## 0.1.70
