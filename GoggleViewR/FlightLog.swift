@@ -229,7 +229,7 @@ final class FlightLog {
 
     // MARK: the track
 
-    /// GPS positions [lat, lon, altitude m, speed] of the flight. Positions with a good GPS fix are used when there are
+    /// GPS positions [lat, lon, altitude m, flight time s] of the flight. Positions with a good GPS fix are used when there are
     /// at least two of them, otherwise all positions.
     func track(_ keychains: [Keychain]) -> [[Double]] {
         var queue = keychains
@@ -254,8 +254,10 @@ final class FlightLog {
         return good.count >= 2 ? good : all
     }
 
-    /// `{"p":[[lat,lon],...],"h":<heading deg>,"z":17}` - what the log map page (gvflight.html) loads.
-    static func trackJSON(_ pts: [[Double]]) -> String {
+    /// `{"p":[[lat,lon],...],"h":<heading deg>,"z":17,"t":[s,...]}` - what the log map page (gvflight.html) loads.
+    /// "t" (APK `TrackTime`) = the time of every position, used by the replay slider: epoch seconds when the record has a
+    /// start time, otherwise the flight time.
+    static func trackJSON(_ pts: [[Double]], startMs: UInt64 = 0) -> String {
         guard pts.count >= 2 else { return "" }
         let a = pts[max(0, pts.count - 4)]
         let b = pts[pts.count - 1]
@@ -265,7 +267,9 @@ final class FlightLog {
         let x = cos(rad(a[0])) * sin(rad(b[0])) - cos(dLon) * (sin(rad(a[0])) * cos(rad(b[0])))
         let heading = (atan2(y, x) * 180.0 / Double.pi + 360.0).truncatingRemainder(dividingBy: 360.0)
         let p = pts.map { "[\($0[0]),\($0[1])]" }.joined(separator: ",")
-        return "{\"p\":[\(p)],\"h\":\(heading),\"z\":17}"
+        let first = pts[0][3]
+        let t = pts.map { startMs > 0 ? "\(Double(startMs) / 1000.0 + ($0[3] - first))" : "\($0[3])" }.joined(separator: ",")
+        return "{\"p\":[\(p)],\"h\":\(heading),\"z\":17,\"t\":[\(t)]}"
     }
 }
 

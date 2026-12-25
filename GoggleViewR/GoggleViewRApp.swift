@@ -42,7 +42,7 @@ private final class TextCache {
 enum GvOrientation {
     static var mask: UIInterfaceOrientationMask = .allButUpsideDown
 
-    private static var scene: UIWindowScene? {
+    static var scene: UIWindowScene? {
         UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     }
 
@@ -115,6 +115,7 @@ final class ViewModel: ObservableObject {
         didSet {
             ClipRecorder.shared.active = mapSplit || mapFs
             if !mapFs { ReplayPopup.closeAll() }          // the replay popup only lives in the fullscreen map
+            PhoneLocation.shared.setWanted(mapFs)         // APK `PhoneLoc.fsChanged`
         }
     }
     @Published var toast: String?
@@ -242,6 +243,12 @@ final class ViewModel: ObservableObject {
     func start() {
         GogglesFlightStore.eraseAll()          // v0.1.15: leftovers of a run that was killed instead of closed
         ClipRecorder.shared.active = mapSplit || mapFs
+        // compass / GPS go to the map as they arrive (the page turns the dot every 60 ms)
+        PhoneLocation.shared.onUpdate = { [weak self] in
+            guard let self = self, let m = self.mapWeb,
+                  let json = self.jsonString(["phone": PhoneLocation.shared.snapshot()]) else { return }
+            m.evaluateJavaScript("window.__gvSet&&window.__gvSet(\(json))")
+        }
         KeepAlive.shared.start()
         transport.start()
         WifiRx.shared.start()
@@ -416,7 +423,9 @@ final class ViewModel: ObservableObject {
         mapSplit.toggle()
         UserDefaults.standard.set(mapSplit, forKey: "map_split")
         if !mapSplit { mapFs = false }
-        mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({split:\(mapSplit)});window.gvSplit&&window.gvSplit(\(mapSplit))")
+        // APK `GvMap.toggle`: a map that is switched on jumps to the newest position recorded while it was hidden
+        let snap = mapSplit ? "window.gvSnapTR&&window.gvSnapTR();" : ""
+        mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({split:\(mapSplit)});\(snap)window.gvSplit&&window.gvSplit(\(mapSplit))")
     }
 
     func setWmode(_ on: Bool) {

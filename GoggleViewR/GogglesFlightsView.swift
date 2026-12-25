@@ -103,6 +103,7 @@ struct GogglesFlightListView: View {
                         .contentShape(Rectangle())
                 }
                 .opacity(busy ? 0.4 : 1)
+                .disabled(busy)
             }
         }
         .padding(.horizontal, 14)

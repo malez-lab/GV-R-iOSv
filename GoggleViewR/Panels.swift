@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 import WebKit
 
 /// iOS replacement for the APK's `RtmpCli.Bridge` (the `G` object that
@@ -79,6 +80,43 @@ final class GHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// Watches every touch in the window without ever claiming it: it fails at once, so buttons,
+/// scrolling and the other web views behave exactly as before.
+private final class TouchWatcher: UIGestureRecognizer {
+    var onTouch: ((UIView?) -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?(touches.first?.view)
+        state = .failed
+    }
+}
+
+/// The #head web view. Its page only sees touches inside its own frame, so the ▼ list
+/// is closed from here when a touch starts anywhere else.
+private final class HeadWebView: WKWebView {
+    private var watcher: TouchWatcher?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let old = watcher { old.view?.removeGestureRecognizer(old) }
+        watcher = nil
+        guard let window = window else { return }
+
+        let w = TouchWatcher(target: nil, action: nil)
+        w.cancelsTouchesInView = false
+        w.delaysTouchesBegan = false
+        w.delaysTouchesEnded = false
+        w.onTouch = { [weak self] view in
+            guard let self = self else { return }
+            if let view = view, view.isDescendant(of: self) { return }
+            self.evaluateJavaScript("var m=document.getElementById('ddm');if(m)m.classList.remove('show')",
+                                    completionHandler: nil)
+        }
+        window.addGestureRecognizer(w)
+        watcher = w
+    }
+}
+
 /// One of the three web views the APK stacks: #head, #radar, #lower.
 struct WebPanel: UIViewRepresentable {
     let vm: ViewModel
@@ -93,7 +131,9 @@ struct WebPanel: UIViewRepresentable {
         ucc.add(GHandler(vm), name: "G")
         cfg.userContentController = ucc
 
-        let wv = WKWebView(frame: .zero, configuration: cfg)
+        let wv: WKWebView = mode == "head"
+            ? HeadWebView(frame: .zero, configuration: cfg)
+            : WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
         wv.backgroundColor = UIColor(white: 15.0 / 255.0, alpha: 1)
         wv.scrollView.backgroundColor = UIColor(white: 15.0 / 255.0, alpha: 1)

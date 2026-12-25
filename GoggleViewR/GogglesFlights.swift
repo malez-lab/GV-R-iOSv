@@ -536,7 +536,7 @@ final class GogglesFlightStore: ObservableObject {
     }
 
     @Published var page: Page = .closed
-    @Published var phase: Phase = .idle
+    @Published var phase: Phase = .idle { didSet { scheduleResync() } }
     @Published var rows: [Row] = []
     /// Status line while a flight record is being opened (reading, asking DJI for the key, decoding) or why it could not be.
     @Published var openMsg: String? = nil
@@ -544,6 +544,8 @@ final class GogglesFlightStore: ObservableObject {
     private var tracks = [String: String]()          // flight id -> track JSON for the log map page
 
     private var client: GogglesFileClient?
+    private weak var lastTransport: AccessoryTransport?
+    private var resync: DispatchWorkItem?
     private var generation = 0
     private var attempt = 1
     private static let maxAttempts = 5
@@ -575,12 +577,14 @@ final class GogglesFlightStore: ObservableObject {
 
     func closeAll() {
         generation += 1
+        resync?.cancel()
         client?.stop()
         client = nil
         opening = false
         openMsg = nil
         phase = .idle           // a sync cancelled here must not stay "working", or SYNC never runs again
         page = .closed
+        resync?.cancel()
     }
 
     /// Tap on a flight: read the pulled record, get its key from DJI, decode the GPS track, open the log map.
@@ -620,7 +624,7 @@ final class GogglesFlightStore: ObservableObject {
                         self.openMsg = "Decoding the track..."
                         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                             let pts = log.track(chains)
-                            let json = FlightLog.trackJSON(pts)
+                            let json = FlightLog.trackJSON(pts, startMs: log.startMs)
                             DispatchQueue.main.async {
                                 guard let self = self, gen == self.generation else { return }
                                 GvLog.log("flights: record \(id): \(chains.count) keychain(s), \(pts.count) GPS position(s)")
@@ -644,12 +648,35 @@ final class GogglesFlightStore: ObservableObject {
         openMsg = "Could not open this flight: " + msg
     }
 
-    func backToList() { page = .list }
+    func backToList() { page = .list; scheduleResync() }
+
+    /// APK `mod.gvflights.SyncGate`: while the list is incomplete (goggles not connected, a failed or partial sync) it
+    /// syncs again by itself 4 s later.
+    private func scheduleResync() {
+        resync?.cancel()
+        resync = nil
+        let needed: Bool
+        switch phase {
+        case .failed(let m): needed = !m.contains("No flight records stored")
+        case .done: needed = !complete
+        default: needed = false
+        }
+        guard needed, page == .list else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.page == .list, let t = self.lastTransport else { return }
+            if self.opening { self.scheduleResync(); return }
+            self.sync(transport: t)
+        }
+        resync = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+    }
 
     // MARK: sync
 
     func sync(transport: AccessoryTransport) {
         if case .working = phase { return }
+        lastTransport = transport
+        resync?.cancel()
         generation += 1
         let gen = generation
         client?.stop()

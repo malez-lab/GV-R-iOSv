@@ -1,9 +1,23 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.16**. The entries below keep their own numbering (the newest is 0.1.67).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.69).
+
+## 0.1.69
+(app version 0.1.17) - port of Android GoggleView R v0.1.17
+- Fullscreen map: path replay slider at the top (plays once for a loaded flight path), START / END labels.
+- DISCARD: a path from a flight log or saved map is erased when a new live position arrives.
+- Map Overlay switched on jumps to the newest position. Paths redraw while pinching. New colours for the "Map tiles
+  unavailable" and offline-map lines.
+- Phone position: only while the map is fullscreen; compass follows the screen orientation and updates as it changes,
+  the dot turns smoothly.
+- Flight records carry the time of every position (kept with SAVE MAP).
+- Flight Data: SYNC is disabled while busy; an incomplete or failed sync starts again by itself.
+- The iOS map "<" buttons and iOS offline detection are unchanged.
+Map pages checked in headless Chromium. Swift not compiled or tested on hardware.
 
 ## 0.1.68
 (app version 0.1.16)
+- Tapping anywhere outside the ▼ list closes it, including on the other panels.
 - A ▼ left of the scanner title; tapping the title or ▼ offers the other mode (WebRTC / RTMP Scanner). This replaces the 5-tap switch on the title.
 - Camera Settings resolution shows 4K, 2.7K, 1080p or 720p. The Live Stream size is unchanged.
 - Background #0f0f0f on the main screen, About page and Flight Data list.

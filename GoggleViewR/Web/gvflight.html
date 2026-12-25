@@ -694,6 +694,9 @@ body.fs #bFl{left:10px;right:auto;top:calc(max(110px,calc(50% - 22px)) + 54px)}
 #wait{top:50%;margin-top:28px}
 #net{bottom:0;display:none;background:rgba(150,0,0,.7)}
 .leaflet-control-attribution{font-size:9px}
+body.fs #net,body.fs #pbf{font-size:9px!important;font-weight:normal;line-height:1.4;padding:0 5px!important;z-index:1001!important}
+body.fs #net{background:#960000}
+body.fs #pbf{background:#003c78!important}
 #ac{width:28px;height:28px}
 #sl{position:absolute;z-index:1000;box-sizing:border-box;height:30px;background:rgba(0,0,0,.65);border:1px solid #FFA500;border-radius:4px;display:flex;align-items:center;padding:0 8px;color:#fff;font-size:12px}
 #sl input{flex:1;min-width:0;margin:0 8px;height:24px;touch-action:none;accent-color:#FFA500}
@@ -729,6 +732,7 @@ body.split #box{border-radius:0}
 body.fs #bBack{display:none!important}
 #bCenter.pr,#bTrack.pr,#bPhone.pr,#bBack.pr,#bSave.pr,#bDisc.pr,#bRep.pr,#bFl.pr,#bTr.pr,#bCenter:active,#bTrack:active,#bPhone:active,#bBack:active,#bSave:active,#bDisc:active,#bRep:active,#bTr:active{background:rgba(51,181,229,.4)}
 #bDisc.off.pr,#bDisc.off:active{background:rgba(0,0,0,.75)}
+body.rpon .btn,body.rpon .leaflet-top{margin-top:30px}
 </style></head><body class="idle">
 <div id="box">
   <div id="map"></div>
@@ -740,10 +744,10 @@ body.fs #bBack{display:none!important}
   <div id="bPhone" class="btn" title="Center and follow my position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/><path d="M12 1.5V5.5M12 18.5V22.5M1.5 12H5.5M18.5 12H22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
   <div id="bTr" class="btn" title="Map transparency"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3A9 9 0 0 0 12 21Z" fill="currentColor"/></svg></div>
   <div id="bRep" class="btn" title="Replay before loss"><svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 4.8V19.2M18 4.8V19.2" stroke="currentColor" stroke-width="1"/><path d="M3.6 6.2h1.4v1.6H3.6zM3.6 9.6h1.4v1.6H3.6zM3.6 13h1.4v1.6H3.6zM3.6 16.4h1.4V18H3.6zM19 6.2h1.4v1.6H19zM19 9.6h1.4v1.6H19zM19 13h1.4v1.6H19zM19 16.4h1.4V18H19z" fill="currentColor"/><path transform="translate(4.8 5.4) scale(0.6)" d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" fill="currentColor"/></svg></div>
-  <div id="bBk" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bFl" style="display:none" class="btn" title="Flights from the Goggles"><svg viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"><path d="M45 155A234 234 0 0 1 490 256"/><path d="M30 62V158H128"/><path d="M22 256A234 234 0 0 0 467 357"/><path d="M482 450V354H384"/><path d="M352 152L120 258L222 297L254 392Z"/></svg></div>
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
+  <div id="bBk" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. The position, flight path and clip stay on this phone until you exit the app, so you can press SAVE MAP again.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
   <div id="grip"></div>
 </div>
@@ -802,7 +806,7 @@ function useOnline(){
   tiles.on('tileerror',function(){netEl.style.display='block';probe();});
   tiles.on('tileload',function(){netEl.style.display='none';});
 }
-var pbfEl=document.createElement('div');
+var pbfEl=document.createElement('div');pbfEl.id='pbf';
 pbfEl.style.cssText='position:absolute;z-index:999;left:0;right:0;bottom:0;text-align:center;color:#fff;background:rgba(0,60,120,.78);font-size:12px;padding:3px 4px;display:none;pointer-events:none';
 box.appendChild(pbfEl);
 var pbfMsgT=0;
@@ -1161,6 +1165,88 @@ setInterval(function(){
 window.addEventListener('online',function(){if(offlineOn){probe();}});
 
 var line=L.polyline([],{color:'#FFA500',weight:3,opacity:.9});
+
+// START and END labels on the path
+function endMark(txt,col,below){return L.marker([0,0],{interactive:false,keyboard:false,zIndexOffset:1000,icon:L.divIcon({className:'',iconSize:[0,0],iconAnchor:[0,0],
+  html:'<div class="pm-'+txt+'" style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;border:2px solid #fff;border-radius:50%;background:'+col+'"></div>'+
+  '<div style="position:absolute;left:0;top:'+(below?'9px':'-25px')+';transform:translateX(-50%);padding:1px 5px;border-radius:4px;background:'+col+';color:#fff;font:bold 10px sans-serif;white-space:nowrap">'+txt+'</div>'})});}
+var mStart=endMark('START','#1B9E45',false),mEnd=endMark('END','#D93025',true);
+function marks(){
+  var p=line.getLatLngs();
+  if(p.length){mStart.setLatLng(p[0]).addTo(map);}else{map.removeLayer(mStart);}
+  if(p.length>1&&(true)){mEnd.setLatLng(p[p.length-1]).addTo(map);}else{map.removeLayer(mEnd);}
+}
+
+// ===== path replay slider (fullscreen only) =====
+function setTimes(o){if(o&&o.p&&o.t&&o.t.length===o.p.length){pts.forEach(function(q,i){if(typeof o.t[i]==='number')q.tm=o.t[i];});}}
+(function(){
+  var PLAY=5000,u=1,anim=0,wait=0,playedFor=null,hold=false,ghost=null,hd=null,path=[],clk=[],timed=false,hidMain=false;
+  function el(css,parent){var e=document.createElement('div');e.style.cssText=css;parent.appendChild(e);return e;}
+  var bar=el('position:fixed;left:2px;right:2px;top:2px;height:32px;background:rgba(0,0,0,.65);z-index:1200;display:none;touch-action:none;cursor:pointer',document.body);bar.id='rp';
+  var rail=el('border-radius:2px;position:absolute;left:16px;right:16px;top:13px;height:6px;background:#000',bar);
+  var fill=el('border-radius:2px;position:absolute;left:0;top:0;bottom:0;background:#FFAC18',rail);
+  var dot=el('position:absolute;top:-7px;left:0;width:20px;height:20px;border-radius:50%;background:#FFAC18',rail);
+  var lab=el('position:absolute;top:28px;left:50%;transform:translateX(-50%);display:none;padding:2px 7px;border-radius:4px;background:rgba(0,0,0,.8);color:#fff;font:bold 13px monospace;white-space:nowrap',dot);lab.id='rpc';
+
+  function read(){
+    path=line.getLatLngs();var n=path.length,i;clk=[];var k=path.find(function(q){return typeof q.tm==='number';});if(k){var last=k.tm;path.forEach(function(q){if(typeof q.tm==='number'){last=q.tm;}else{q.tm=last;}});}
+    timed=n>1&&path.every(function(q){return typeof q.tm==='number';});
+    if(timed){clk[0]=0;for(i=1;i<n;i++){clk[i]=clk[i-1]+Math.max(0,path[i].tm-path[i-1].tm);}timed=clk[n-1]>0;}
+    if(!timed){for(i=0;i<n;i++){clk[i]=i;}}
+  }
+  function fmt(s){s=Math.floor(s);var m=Math.floor(s/60),r=s%60;return (m<10?'0':'')+m+':'+(r<10?'0':'')+r;}
+  function clock(s){var d=new Date(Math.floor(s)*1000);return [d.getHours(),d.getMinutes(),d.getSeconds()].map(function(v){return (v<10?'0':'')+v;}).join(':');}
+  function mainShown(on){if(hidMain===!on)return;hidMain=!on;marker.setOpacity(on?1:0);}
+  function noGhost(){if(ghost){map.removeLayer(ghost);ghost=null;}mainShown(true);}
+  function draw(){
+    var n=path.length;if(n<2)return;
+    var t=u*clk[n-1],lo=0,hi=n-1;
+    while(hi-lo>1){var mid=(lo+hi)>>1;if(clk[mid]<=t){lo=mid;}else{hi=mid;}}
+    var a=path[lo],b=path[hi],d=clk[hi]-clk[lo],k=d>0?Math.min(1,(t-clk[lo])/d):1;
+    fill.style.width=(u*100)+'%';dot.style.left='calc('+(u*100)+'% - '+(u*20)+'px)';lab.style.transform='translateX(-'+(u*100)+'%)';
+    lab.textContent=timed?(path[0].tm>1e9?clock(path[0].tm+t):fmt(t)):'--:--';
+    if(u>=1){noGhost();return;}
+    var pos=L.latLng(a.lat+(b.lat-a.lat)*k,a.lng+(b.lng-a.lng)*k);
+    var dx=(b.lng-a.lng)*Math.cos(a.lat*Math.PI/180),dy=b.lat-a.lat;
+    if(dx||dy){hd=(Math.atan2(dx,dy)*180/Math.PI+360)%360;}
+    if(!ghost){ghost=L.marker(pos,{interactive:false,keyboard:false,zIndexOffset:1100,icon:L.divIcon({className:'',html:acHtml(hd===null?0:hd),iconSize:[28,28],iconAnchor:[14,14]})}).addTo(map);}
+    ghost.setLatLng(pos);
+    var svg=ghost.getElement()&&ghost.getElement().querySelector('svg');if(svg&&hd!==null){svg.style.transform='rotate('+hd+'deg)';}
+    mainShown(!(true));
+  }
+  function stop(){if(anim){cancelAnimationFrame(anim);anim=0;}if(wait){clearTimeout(wait);wait=0;}}
+  function play(){
+    wait=0;read();if(!fs||path.length<2)return;
+    var t0=null;u=0;draw();
+    anim=requestAnimationFrame(function step(now){
+      if(t0===null){t0=now;}
+      u=Math.min(1,(now-t0)/PLAY);draw();
+      anim=u<1?requestAnimationFrame(step):0;
+    });
+  }
+  function seek(e){var r=rail.getBoundingClientRect();if(!r.width)return;u=Math.max(0,Math.min(1,(e.clientX-r.left-10)/(r.width-20)));draw();}
+  bar.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();stop();hold=true;try{bar.setPointerCapture(e.pointerId);}catch(x){}read();lab.style.display='block';seek(e);});
+  bar.addEventListener('pointermove',function(e){if(hold){e.preventDefault();seek(e);}});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(function(k){bar.addEventListener(k,function(){hold=false;lab.style.display='none';});});
+  ['click','dblclick','touchstart','mousedown'].forEach(function(k){bar.addEventListener(k,function(e){e.stopPropagation();});});
+
+  setInterval(function(){
+    var p=line.getLatLngs();
+    if(!fs||p.length<2){if(bar.style.display!=='none'){stop();bar.style.display='none';document.body.classList.remove('rpon');lab.style.display='none';hold=false;u=1;noGhost();}return;}
+    bar.style.display='block';document.body.classList.add('rpon');
+    if(!hold&&!anim){read();draw();}
+    // play once, the first time a finished flight path is shown in fullscreen
+    if(true&&p[0]!==playedFor){
+      playedFor=p[0];stop();u=0;read();draw();
+      wait=setTimeout(function(){var b=line.getBounds();if(b.isValid()){map.fitBounds(b,{padding:[60,60],maxZoom:19,animate:false});}play();},1700);
+    }
+  },200);
+})();
+
+var setPath=line.setLatLngs,addPoint=line.addLatLng;
+line.setLatLngs=function(a){setPath.call(this,a);marks();return this;};
+line.addLatLng=function(a){addPoint.call(this,a);marks();return this;};
+
 if(S.track){line.addTo(map);}
 var icon=L.divIcon({className:'',html:'<div id="ac"></div>',iconSize:[28,28],iconAnchor:[14,14]});
 var marker=L.marker([0,0],{icon:icon,interactive:false,keyboard:false});
@@ -1360,7 +1446,7 @@ function bearing(a,b){
   return (Math.atan2(y,x)/r+360)%360;
 }
 function onFix(lat,lon){
-  var ll=L.latLng(lat,lon);
+  var ll=L.latLng(lat,lon);ll.tm=Date.now()/1000;
   if(savedMode){
     if(ll.distanceTo(savedLast)<=2.5){pend=[];diffSince=null;return;}
     var now=Date.now();
@@ -1400,7 +1486,7 @@ function saveMap(){
   if(have){var m=marker.getLatLng();if(!P.length||P[P.length-1].distanceTo(m)>0.01){P.push(m);}}
   if(!P.length){flash('NO POSITION');return;}
   var arr=P.map(function(q){return [Math.round(q.lat*1e6)/1e6,Math.round(q.lng*1e6)/1e6];});
-  try{window.GVMap.saveMap(JSON.stringify({p:arr,h:heading,z:map.getZoom()}));}catch(e){flash('SAVE FAILED');return;}
+  try{window.GVMap.saveMap(JSON.stringify({p:arr,h:heading,z:map.getZoom(),t:P.map(function(q){return typeof q.tm==='number'?q.tm:null;})}));}catch(e){flash('SAVE FAILED');return;}
   // hold the map on the saved position until a different position keeps arriving for 5 s
   pts=P;line.setLatLngs(pts);savedLast=P[P.length-1];savedMode=true;pend=[];diffSince=null;
   updSave();
@@ -1422,6 +1508,7 @@ function loadSaved(){
   var o=null;try{o=JSON.parse(str);}catch(e){return;}
   if(!o||!o.p||!o.p.length){return;}
   pts=o.p.map(function(a){return L.latLng(a[0],a[1]);});
+  setTimes(o);
   savedLast=pts[pts.length-1];savedMode=true;updSave();
   line.setLatLngs(pts);
   have=true;waitEl.style.display='none';
@@ -1478,6 +1565,6 @@ document.getElementById('bAdd').addEventListener('click',function(){
   setTimeout(function(){try{window.GVMap.addForSave();}catch(e){ld.style.display='none';}},900);
 });
 </script>
-<div id="gvBanner">THIS FLIGHT IS FROM THE GOGGLES LOGS</div>
 <script>document.getElementById('bBk').addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{window.GVMap.flightBack();}catch(x){}});</script>
+<div id="gvBanner">THIS FLIGHT IS FROM THE GOGGLES LOGS</div>
 </body></html>

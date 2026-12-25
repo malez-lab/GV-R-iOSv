@@ -41,7 +41,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
           window.GVMap = {
             pbfRead:function(p,o,l){ return post('pbfRead',{p:p,o:o,l:l}); },
             pbfSize:function(p){ return post('pbfSize',{p:p}); },
-            phone:function(){ post('phoneWant'); return S.phone; },
+            phone:function(){ return S.phone; },
             pos:function(){ return S.pos; },
             split:function(){ return !!S.split; },
             hasClip:function(){ return !!S.clip; }, live:function(){ return !!S.live; },
@@ -125,7 +125,6 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
                 guard let vm = self?.vm, vm.mapFs else { return }
                 GogglesFlightStore.shared.open(transport: vm.transport)
             }
-        case "phoneWant": DispatchQueue.main.async { PhoneLocation.shared.start() }
         case "fs":
             let on = (a as? Bool) ?? false
             DispatchQueue.main.async {
