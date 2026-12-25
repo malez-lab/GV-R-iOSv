@@ -1,6 +1,13 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.72).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.73).
+
+## 0.1.73
+(app version stays 0.1.17)
+- 0.1.72 did not turn the screen back: forcing the rotation can overwrite the phone orientation it read. Leaving
+  fullscreen video now restores what the screen showed before entering it.
+- The log gets `rotate:` lines (orientation: 1 portrait, 3 / 4 landscape).
+Not compiled or tested on hardware.
 
 ## 0.1.72
 (app version stays 0.1.17)

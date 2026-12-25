@@ -50,8 +50,9 @@ enum GvOrientation {
     }
 
     /// `fullscreen` true = landscape only, or (lock) only the landscape side it is in right now.
-    /// false = back to how the phone is held, then free again. Allowing portrait is not enough: iOS keeps the forced
-    /// landscape as long as it is still allowed, so a phone held upright needs portrait-only for a moment.
+    /// false = back to what the screen showed before fullscreen, then free again. Allowing portrait is not enough: iOS
+    /// keeps the forced landscape as long as it is still allowed, so portrait needs portrait-only for a moment.
+    /// `UIDevice.current.orientation` is not asked here: forcing the rotation can overwrite it with landscape.
     static func update(fullscreen: Bool, lock: Bool) {
         var target: UIInterfaceOrientation = .portrait
         unlock?.cancel()
@@ -59,10 +60,8 @@ enum GvOrientation {
         if fullscreen && !inFullscreen { before = scene?.interfaceOrientation ?? .portrait }
         inFullscreen = fullscreen
         if !fullscreen {
-            let held = UIDevice.current.orientation
-            // lying flat / unknown says nothing about how it is held: go back to what it was before fullscreen
-            let keepLandscape = held.isLandscape || (!held.isPortrait && before.isLandscape)
-            mask = keepLandscape ? .allButUpsideDown : .portrait
+            mask = before.isLandscape ? .allButUpsideDown : .portrait
+            GvLog.log("rotate: leave fullscreen, before=\(before.rawValue) now=\(scene?.interfaceOrientation.rawValue ?? 0) device=\(UIDevice.current.orientation.rawValue)")
         } else {
             let cur = scene?.interfaceOrientation ?? .portrait
             if lock && cur.isLandscape {
@@ -76,10 +75,14 @@ enum GvOrientation {
         }
         if #available(iOS 16.0, *) {
             scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+            scene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+                GvLog.log("rotate: refused, \(error.localizedDescription)")
+            }
         } else {
             let cur = scene?.interfaceOrientation ?? .portrait
             if !mask.contains(UIInterfaceOrientationMask(rawValue: 1 << UInt(cur.rawValue))) {      // only turn when the current side is not allowed
+                // setting the value it already has does nothing, so clear it first
+                UIDevice.current.setValue(UIInterfaceOrientation.unknown.rawValue, forKey: "orientation")
                 UIDevice.current.setValue(target.rawValue, forKey: "orientation")
             }
             UIViewController.attemptRotationToDeviceOrientation()
@@ -90,6 +93,7 @@ enum GvOrientation {
     /// The turn back to portrait is done: allow landscape again, so turning the phone works as usual.
     private static func unlockLater() {
         let w = DispatchWorkItem {
+            GvLog.log("rotate: after 1 s now=\(scene?.interfaceOrientation.rawValue ?? 0)")
             mask = .allButUpsideDown
             if #available(iOS 16.0, *) {
                 scene?.windows.first?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
