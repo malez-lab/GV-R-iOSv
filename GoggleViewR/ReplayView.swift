@@ -292,6 +292,7 @@ final class ReplayPopup: NSObject {
         box.slider.addTarget(self, action: #selector(sliderDown), for: .touchDown)
         box.slider.addTarget(self, action: #selector(sliderMoved), for: .valueChanged)
         box.slider.addTarget(self, action: #selector(sliderUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        GvAnim.pop(box.layer)
     }
 
     // MARK: geometry (APK limits)

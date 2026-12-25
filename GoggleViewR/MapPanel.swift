@@ -52,6 +52,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); }, addForSave:function(){ post('addForSave'); },
             takeLog:function(){ var s=S.pending; S.pending=''; return s; },
             log:function(m){ post('log',String(m)); },
+            anim:function(k){ post('anim',k); },
             fs:function(on){ post('fs',!!on); },
             boxRect:function(l,t,w,h){ post('boxRect',[l,t,w,h]); }
           };
@@ -123,7 +124,11 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
         case "flights":                                 // v0.1.15: button under Replay -> goggles flight list (fullscreen map only)
             DispatchQueue.main.async { [weak self] in
                 guard let vm = self?.vm, vm.mapFs else { return }
-                GogglesFlightStore.shared.open(transport: vm.transport)
+                GvAnim.run(.forward) { GogglesFlightStore.shared.open(transport: vm.transport) }
+            }
+        case "anim":                                    // the page is about to leave / enter the fullscreen map
+            if !flightMode, let k = a as? String {
+                DispatchQueue.main.async { GvAnim.run(k == "back" ? .back : .zoomIn, settle: 0.25) }
             }
         case "fs":
             let on = (a as? Bool) ?? false

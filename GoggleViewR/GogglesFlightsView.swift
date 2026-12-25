@@ -20,7 +20,7 @@ struct GogglesFlightsRoot: View {
             case .list:
                 GogglesFlightListView(store: store, transport: transport)
             case .map(let id):
-                FlightMapPanel(json: store.trackJSON(id), onBack: { store.backToList() },
+                FlightMapPanel(json: store.trackJSON(id), onBack: { GvAnim.run(.back) { store.backToList() } },
                                onAddForSave: { onAddForSave(store.trackJSON(id)) })
                     .background(Color.black)
             }
@@ -74,7 +74,7 @@ struct GogglesFlightListView: View {
         .contentShape(Rectangle())
         // swipe left -> right = the "<" button (back to the fullscreen map)
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in
-            if g.translation.width > 80 && abs(g.translation.height) < g.translation.width * 0.6 { store.closeAll() }
+            if g.translation.width > 80 && abs(g.translation.height) < g.translation.width * 0.6 { GvAnim.run(.back) { store.closeAll() } }
         })
     }
 
@@ -84,7 +84,7 @@ struct GogglesFlightListView: View {
                 .font(.system(size: 17, weight: .bold))
                 .foregroundColor(.white)
             HStack {
-                Button { store.closeAll() } label: {
+                Button { GvAnim.run(.back) { store.closeAll() } } label: {
                     BackChevron()
                         .stroke(Color.white, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                         .frame(width: 40, height: 36)

@@ -2,6 +2,17 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.69).
 
+## 0.1.71
+(app version stays 0.1.17)
+- Pages (About, fullscreen map from OPEN, Flight Data, flight log map) slide in from the right; Back slides them out to
+  the right.
+- Double-tap fullscreen (live video and map) grows in from far away; leaving fullscreen video shrinks away.
+- Pop ups (Check updates, discard warning, messages, Donate, WebRTC QR, replay) grow in from far away. Check updates has
+  rounder corners. Messages, Donate and QR are now in-app cards instead of iOS alerts / sheets.
+- Smoother switches (RTMP Scanner / WebRTC and Map Overlay): they move as soon as they are tapped, with an eased knob.
+- Exit: the screen spins and is sucked into the Exit button before the app closes.
+Not compiled or tested on hardware.
+
 ## 0.1.70
 (app version stays 0.1.17) - from Android GoggleView R v0.1.17
 - Map: a position update no longer repaints the lines in the middle of a double-tap or button zoom (blue line fix). Live map only; the flight log map preview is unchanged.

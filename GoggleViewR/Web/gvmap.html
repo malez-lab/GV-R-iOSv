@@ -701,6 +701,8 @@ body.fs #bBar{display:flex}
 #bDisc.off{color:#777;border-color:#555;opacity:.6;pointer-events:none}
 #dlg{display:none;position:absolute;z-index:2000;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.65);align-items:center;justify-content:center}
 #dlgp{background:#222;border:1px solid #FFA500;border-radius:6px;padding:18px;max-width:80%;color:#fff;text-align:center;font-size:15px}
+@keyframes gvpop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+#dlgp{animation:gvpop .3s cubic-bezier(.2,.9,.3,1.15)}
 #dlgp b{display:block;font-size:17px;margin-bottom:8px;color:#FFA500}
 #dlgp .row{display:flex;gap:32px;justify-content:center;margin-top:16px}
 #dlgp .row div{padding:9px 18px;border:1px solid #888;border-radius:4px;font-weight:bold;font-size:14px}
@@ -1397,7 +1399,7 @@ function endDrag(){
   if(lp&&lp.t){
     clearTimeout(lp.t);
     var now=Date.now();
-    if(lastTap&&now-lastTap.t<350&&Math.hypot(lp.x-lastTap.x,lp.y-lastTap.y)<40){lastTap=null;if(fs){map.setZoomAround(L.point(lp.x,lp.y),Math.min(map.getZoom()+1,map.getMaxZoom()));}else{toggleFs();}}
+    if(lastTap&&now-lastTap.t<350&&Math.hypot(lp.x-lastTap.x,lp.y-lastTap.y)<40){lastTap=null;if(fs){map.setZoomAround(L.point(lp.x,lp.y),Math.min(map.getZoom()+1,map.getMaxZoom()));}else{gvNav('zoom',function(){if(!fs){toggleFs();}});}}
     else{lastTap={t:now,x:lp.x,y:lp.y};}
   }
   lp=null;
@@ -1447,7 +1449,10 @@ bPhone.addEventListener('click',function(){
   phoneTick();
   if(phoneLL){map.setView(phoneLL,Math.max(map.getZoom(),15),{animate:false});}
 });
-function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){toggleFs();}}
+// ask the app for the animation first (it pictures the current screen), then change the page
+var navBusy=false;
+function gvNav(kind,fn){if(navBusy)return;navBusy=true;try{window.GVMap.anim(kind);}catch(e){}setTimeout(function(){navBusy=false;fn();},40);}
+function goBack(e){if(e){e.preventDefault();e.stopPropagation();}if(fs){gvNav('back',function(){if(fs){toggleFs();}});}}
 bBack.addEventListener('click',goBack);
 document.getElementById('bBk').addEventListener('click',goBack);
 bTr.addEventListener('click',function(){slOn=!slOn;btns();slKick();});

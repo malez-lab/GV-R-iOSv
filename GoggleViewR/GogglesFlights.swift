@@ -590,7 +590,7 @@ final class GogglesFlightStore: ObservableObject {
     /// Tap on a flight: read the pulled record, get its key from DJI, decode the GPS track, open the log map.
     func openFlight(_ id: String) {
         guard !opening, let r = rows.first(where: { $0.id == id }), r.state == .ready else { return }
-        if tracks[id] != nil { page = .map(id); return }
+        if tracks[id] != nil { GvAnim.run(.forward, settle: 0.45) { page = .map(id) }; return }
         opening = true
         openMsg = "Reading the flight record..."
         let url = localURL(r.flight)
@@ -632,7 +632,7 @@ final class GogglesFlightStore: ObservableObject {
                                 self.tracks[id] = json
                                 self.opening = false
                                 self.openMsg = nil
-                                self.page = .map(id)
+                                GvAnim.run(.forward, settle: 0.45) { self.page = .map(id) }
                             }
                         }
                     }

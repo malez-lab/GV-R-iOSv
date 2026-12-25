@@ -266,7 +266,9 @@ final class ViewModel: ObservableObject {
     /// Double-tap on the live video: fullscreen <-> main menu.
     func toggleVideoFs() {
         guard !mapFs else { return }
-        setVideoFs(!videoFs)
+        let on = !videoFs
+        // from portrait the screen also rotates, so wait for that before animating
+        GvAnim.run(on ? .zoomIn : .zoomOut, settle: landscape && on ? 0.15 : 0.5) { setVideoFs(on) }
     }
 
     func setVideoFs(_ on: Bool) {
@@ -405,7 +407,7 @@ final class ViewModel: ObservableObject {
     /// APK `addForSave` + `takeLog`: close the flight pages and hand the track to the live map, which holds it on screen
     /// (fullscreen) until SAVE MAP or DISCARD.
     func addFlightForSave(_ json: String) {
-        GogglesFlightStore.shared.closeAll()
+        GvAnim.run(.forward, settle: 0.3) { GogglesFlightStore.shared.closeAll() }
         guard !json.isEmpty, let d = try? JSONSerialization.data(withJSONObject: [json]),
               let arr = String(data: d, encoding: .utf8) else { return }
         mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({pending:\(arr)[0]})")
@@ -437,12 +439,18 @@ final class ViewModel: ObservableObject {
     }
 
     func openMapFs() {
-        mapWeb?.evaluateJavaScript("window.gvOpenFs&&window.gvOpenFs()")
+        GvAnim.run(.forward, settle: 0.3) {
+            mapWeb?.evaluateJavaScript("window.gvOpenFs&&window.gvOpenFs()")
+        }
     }
+
+    private var exiting = false
 
     /// Exit button (left of About). APK `RepPop.exitClean`: while the map is SAVED nothing is deleted. Otherwise the
     /// GPS position (goggles `DumlProbe` and phone `PhoneLoc`) and the 28 s clip are wiped before the app closes.
-    func exitApp() {
+    func exitApp(from point: CGPoint? = nil) {
+        guard !exiting else { return }
+        exiting = true
         let saved = !(UserDefaults.standard.string(forKey: "gvmap_saved") ?? "").isEmpty
         if saved {
             GvLog.log("exit: map is SAVED, GPS position and 28 s clip kept")
@@ -457,7 +465,7 @@ final class ViewModel: ObservableObject {
         GogglesFlightStore.eraseAll()          // v0.1.15: pulled goggles logs are always erased on exit
         transport.stop()
         WebRtcBroadcaster.shared.stop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { exit(0) }
+        GvAnim.suck(into: point) { exit(0) }
     }
 
     func saveLog() {
@@ -576,7 +584,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 
 /// DonateDialog: shows the QRIS code bundled with the APK.
 struct DonateView: View {
-    @Environment(\.presentationMode) private var pm
+    var onClose: () -> Void
     var body: some View {
         VStack(spacing: 16) {
             Text("Support GoggleView R").font(.headline)
@@ -584,7 +592,7 @@ struct DonateView: View {
                let img = UIImage(contentsOfFile: p) {
                 Image(uiImage: img).resizable().scaledToFit().padding(8).background(Color.white).cornerRadius(18)
             }
-            Button("Close") { pm.wrappedValue.dismiss() }
+            Button("Close") { onClose() }
         }
         .padding()
     }
@@ -593,7 +601,7 @@ struct DonateView: View {
 /// The WebRTC address QR pop up, built exactly like DonateView: title, QR on a white rounded card, Close.
 struct QrDialog: View {
     let text: String
-    @Environment(\.presentationMode) private var pm
+    var onClose: () -> Void
     var body: some View {
         VStack(spacing: 16) {
             Text("WebRTC Address").font(.headline)
@@ -602,7 +610,7 @@ struct QrDialog: View {
             }
             Text(text).font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center)
             Text("Scan on the same Wi-Fi").font(.footnote).foregroundColor(.secondary)
-            Button("Close") { pm.wrappedValue.dismiss() }
+            Button("Close") { onClose() }
         }
         .padding()
     }
@@ -936,26 +944,13 @@ struct ContentView: View {
             vm.start()
             GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() })
         }
-        .sheet(item: $vm.sheet) { s in
-            switch s {
-            case .donate: DonateView()
-            case .qr(let t): QrDialog(text: t)
-            case .share(let u): ShareSheet(url: u)
-            }
+        // only the system share sheet is a sheet; the other pop ups are drawn by GvPopups
+        .sheet(item: Binding<ActiveSheet?>(
+            get: { if case .share? = vm.sheet { return vm.sheet }; return nil },
+            set: { vm.sheet = $0 })) { s in
+            if case .share(let u) = s { ShareSheet(url: u) }
         }
-        .alert(item: $vm.alertInfo) { a in
-            if let act = a.action {
-                return Alert(title: Text(a.title), message: Text(a.message),
-                             primaryButton: .default(Text(a.actionTitle ?? "OK")) { act() },
-                             secondaryButton: .cancel())
-            }
-            if let u = a.url {
-                return Alert(title: Text(a.title), message: Text(a.message),
-                             primaryButton: .default(Text("Open")) { UIApplication.shared.open(u) },
-                             secondaryButton: .cancel(Text("Later")))
-            }
-            return Alert(title: Text(a.title), message: Text(a.message), dismissButton: .default(Text("OK")))
-        }
+        .overlay(GvPopups(vm: vm))
     }
 }
 

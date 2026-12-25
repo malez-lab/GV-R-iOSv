@@ -41,9 +41,9 @@ enum GShim {
         setWmode:function(b){post('setWmode',b);}, setBitrate:function(i){post('setBitrate',i);},
         wsetbr:function(i){post('wsetbr',i);}, wtoggle:function(){post('wtoggle');},
         qr:function(s){post('qr',s);}, donate:function(){post('donate');},
-        saveLog:function(){post('saveLog');}, exitApp:function(){post('exitApp');},
+        saveLog:function(){post('saveLog');}, exitApp:function(x,y){post('exitApp',[x,y]);},
         logActivated:function(){post('logActivated');}, mapToggle:function(){post('mapToggle');},
-        mapOpen:function(){post('mapOpen');}, openReleases:function(){post('openReleases');}
+        mapOpen:function(){post('mapOpen');}, anim:function(k){post('anim',k);}, openReleases:function(){post('openReleases');}
       };
     })();
     """
@@ -67,12 +67,18 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         case "setBitrate":   if let k = d["a"] as? Int { rtmp.setBitrate(k) }
         case "mapToggle":    vm.toggleMapSplit()
         case "mapOpen":      vm.openMapFs()
+        case "anim":         GvAnim.run((d["a"] as? String) == "back" ? .back : .forward, settle: 0.2)   // About page
         case "qr":           if let s = d["a"] as? String { vm.sheet = .qr(s) }
         case "donate":       vm.sheet = .donate
         case "openReleases":                             // About -> Check updates -> CHECK GITHUB
             if let u = URL(string: "https://github.com/K-i-k-i-k/GoggleView-R/releases") { UIApplication.shared.open(u) }
         case "saveLog":      vm.saveLog()
-        case "exitApp":      vm.exitApp()
+        case "exitApp":                                  // the screen is sucked into the button that was tapped
+            var point: CGPoint?
+            if let a = d["a"] as? [NSNumber], a.count == 2, let wv = m.webView {
+                point = wv.convert(CGPoint(x: a[0].doubleValue, y: a[1].doubleValue), to: nil)
+            }
+            vm.exitApp(from: point)
         case "logActivated": UserDefaults.standard.set(true, forKey: "log")
         case "setWmode":     vm.setWmode((d["a"] as? Bool) ?? (((d["a"] as? Int) ?? 0) == 1))
         case "wtoggle":      WebRtcBroadcaster.shared.toggle()

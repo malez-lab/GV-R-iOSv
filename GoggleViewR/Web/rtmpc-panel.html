@@ -13,9 +13,10 @@
   #ddm.show{visibility:visible;opacity:1;pointer-events:auto;transform:none;clip-path:inset(0);transition-delay:0s}
   #ddm.dis{color:#888;border-color:#666}
   .sub{font-size:12px;color:#aaa;margin-top:2px}
-  .sw{width:52px;height:30px;border-radius:15px;background:#444;position:relative;flex:none;margin-left:12px;transition:background .2s}
-  .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .2s}
-  .sw.on{background:#ffa400}.sw.on::after{left:25px}
+  .sw{width:52px;height:30px;border-radius:15px;background:#444;position:relative;flex:none;margin-left:12px;transition:background-color .3s ease,opacity .2s}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:transform .32s cubic-bezier(.34,1.3,.5,1),width .15s ease;will-change:transform}
+  .sw.on{background:#ffa400}.sw.on::after{transform:translateX(22px)}
+  .sw:active::after{width:28px}.sw.on:active::after{transform:translateX(18px)}
   #up{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;align-items:center;justify-content:center;width:64px;height:44px}
   body.head #up.show{display:flex}
   #upb{display:flex;align-items:center;justify-content:center;width:64px;height:44px}
@@ -87,12 +88,15 @@
   /* Check updates: the APK's "Checking for updates..." pill and its "Check Updates" dialog */
   #updtoast{display:none;position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:60;white-space:nowrap;background:rgba(50,50,50,.9);color:#fff;font-size:14px;padding:10px 16px;border-radius:22px;box-shadow:0 4px 12px rgba(0,0,0,.5)}
   #upddlg{display:none;position:fixed;left:0;top:0;right:0;bottom:0;z-index:61;background:rgba(0,0,0,.6);align-items:center;justify-content:center}
-  #upddlg.show{display:flex}
-  #updbox{box-sizing:border-box;width:88%;max-width:360px;background:#303030;border-radius:4px;box-shadow:0 8px 28px rgba(0,0,0,.6);padding:20px 16px 8px;text-align:left}
+  #upddlg.show{display:flex;animation:gvfade .2s ease-out}
+  #upddlg.show #updbox{animation:gvpop .3s cubic-bezier(.2,.9,.3,1.15)}
+  @keyframes gvpop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+  @keyframes gvfade{from{background:rgba(0,0,0,0)}}
+  #updbox{box-sizing:border-box;width:88%;max-width:360px;background:#303030;border-radius:20px;box-shadow:0 8px 28px rgba(0,0,0,.6);padding:20px 16px 8px;text-align:left}
   #updttl{font-size:20px;font-weight:bold;color:#fff;padding:0 8px}
   #updmsg{font-size:16px;line-height:1.4;color:#ddd;white-space:pre-line;padding:14px 8px 10px}
   #updbtns{display:flex;justify-content:flex-end}
-  #updclose,#updgh{font-size:14px;font-weight:bold;color:#fff;padding:12px 14px;border-radius:4px;cursor:pointer}
+  #updclose,#updgh{font-size:14px;font-weight:bold;color:#fff;padding:12px 14px;border-radius:12px;cursor:pointer}
   #updgh{display:none;color:#80cbc4}
   #updurl{display:none;font-size:13px;line-height:1.5;color:#aaa;padding:0 8px 8px;white-space:pre-line;word-break:break-all;-webkit-user-select:text;user-select:text}
   #aboutpg .ds{font-size:14px;color:#ddd;margin:22px auto 0;max-width:420px;line-height:1.5}
@@ -353,18 +357,24 @@ document.getElementById('qbig').addEventListener('click',qrClose);
   var mslot=document.getElementById('mapslot');
   window.gvSlotUpd=function(){var h=0;try{h=G.mapSlot()|0;}catch(e){}
     if(h>0&&MODE==='lower'){mslot.style.height=h+'px';mslot.style.display='block';}else{mslot.style.display='none';}};
+  // a tapped switch moves at once; an old state from the app is ignored for a moment so it cannot jump back
+  function swSet(el,on){
+    if(el._want!==undefined){ if(on===el._want||Date.now()>el._until) el._want=undefined; else on=el._want; }
+    el.classList.toggle('on',on);
+    return on;
+  }
+  function swTap(el){var on=!el.classList.contains('on');el._want=on;el._until=Date.now()+1200;el.classList.toggle('on',on);return on;}
   function mapState(){
     window.gvSlotUpd();
     var o=false; try{o=!!G.mapSplit();}catch(e){}
-    msw.className='sw'+(o?' on':'');
-    mst.textContent=o?'On':'Off';
+    mst.textContent=swSet(msw,o)?'On':'Off';
     document.getElementById('mopen').className=o?'':'dis';
   }
   document.getElementById('mopen').addEventListener('click',function(){if(this.className==='dis')return;try{G.mapOpen();}catch(e){}});
-  msw.addEventListener('click',function(){try{G.mapToggle();}catch(e){}setTimeout(mapState,200);});
+  msw.addEventListener('click',function(){mst.textContent=swTap(msw)?'On':'Off';try{G.mapToggle();}catch(e){}setTimeout(mapState,200);});
   function ui(){
     mapState();
-    sw.className='sw'+(S.on?' on':'');
+    swSet(sw,!!S.on);
     sw.style.opacity=(WM&&wifiSrc())?'.4':'';
     st.textContent=S.status;
     var box=document.getElementById('stone'),ip=document.getElementById('stoneip'),sub=document.getElementById('stonesub'),rs=document.getElementById('rescan');
@@ -424,9 +434,16 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     if(o){ if(MODE==='lower'){ try{G.full(1);}catch(e){} } el.classList.add('show'); el.scrollTop=0; }
     else { el.classList.remove('show'); if(MODE==='lower'){ try{G.full(0);}catch(e){} } }
   }
-  window.gvAboutClose=function(){ if(apg.classList.contains('show')) pgOpen(apg,false); };
-  document.getElementById('about').addEventListener('click',function(){pgOpen(apg,true);});
-  document.getElementById('exitbtn').addEventListener('click',function(){try{G.exitApp();}catch(e){}});
+  // ask the app for the slide first (it pictures the current screen), then switch the page
+  var pgBusy=false;
+  function pgGo(o){
+    if(pgBusy||apg.classList.contains('show')===o)return;
+    pgBusy=true;try{G.anim(o?'forward':'back');}catch(e){}
+    setTimeout(function(){pgBusy=false;pgOpen(apg,o);},40);
+  }
+  window.gvAboutClose=function(){ pgGo(false); };
+  document.getElementById('about').addEventListener('click',function(){pgGo(true);});
+  document.getElementById('exitbtn').addEventListener('click',function(){var r=this.getBoundingClientRect();try{G.exitApp(r.left+r.width/2,r.top+r.height/2);}catch(e){}});
   document.getElementById('donate').addEventListener('click',function(){try{G.donate();}catch(e){}});
   // Check updates (APK UpdChk, GitHub only; nothing is downloaded or installed). The page asks GitHub itself (the API allows it).
   var updBusy=false,updSeq=0,updTimer=0,utoast=document.getElementById('updtoast'),udlg=document.getElementById('upddlg');
@@ -484,12 +501,12 @@ document.getElementById('qbig').addEventListener('click',qrClose);
   });
   document.getElementById('updclose').addEventListener('click',function(){udlg.classList.remove('show');});
   udlg.addEventListener('click',function(e){if(e.target===udlg)udlg.classList.remove('show');});
-  document.getElementById('aboutback').addEventListener('click',function(){pgOpen(apg,false);});
+  document.getElementById('aboutback').addEventListener('click',function(){pgGo(false);});
   // Swipe right (from the left part of the screen) on the About page = Back, like the Back button
   (function(){var sx=0,sy=0,t0=0,on=false;
     apg.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;t0=Date.now();on=e.touches.length===1&&sx<window.innerWidth*0.5;},{passive:true});
     apg.addEventListener('touchend',function(e){if(!on)return;on=false;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
-      if(dx>70&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-t0<900)pgOpen(apg,false);},{passive:true});
+      if(dx>70&&Math.abs(dx)>Math.abs(dy)*1.5&&Date.now()-t0<900)pgGo(false);},{passive:true});
     apg.addEventListener('touchcancel',function(){on=false;},{passive:true});})();
   // Log button stays hidden until the version line is tapped 10 times
   try{ if(G.logOn()) lbtn.classList.add('show'); }catch(e){}
@@ -516,7 +533,7 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     document.getElementById('upb').addEventListener('click',function(e){e.stopPropagation();try{G.hideHead();}catch(x){}});
     function upd(){var l=false;try{l=G.isLand();}catch(e){}up.classList.toggle('show',!!l);}
     upd();setInterval(upd,250);window.addEventListener('resize',upd);})();
-  sw.addEventListener('click',function(){if(WM&&wifiSrc())return;try{if(WM)G.wtoggle();else G.toggle();}catch(e){}setTimeout(function(){info();ui();},150);});
+  sw.addEventListener('click',function(){if(WM&&wifiSrc())return;swTap(sw);try{if(WM)G.wtoggle();else G.toggle();}catch(e){}setTimeout(function(){info();ui();},150);});
   document.getElementById('rescan').addEventListener('click',function(){try{G.rescan();}catch(e){}setTimeout(function(){info();ui();},150);});
   // Tap the scanner title / RTMP server text 5 times while the scanner (or WebRTC) is off to switch between RTMP and WebRTC mode
   var mTaps=0,mLast=0;
