@@ -170,6 +170,7 @@ final class ViewModel: ObservableObject {
     @Published var toast: String?
     @Published var portBtn = false
     @Published var wmode = UserDefaults.standard.bool(forKey: "wmode")
+    @Published var tv: TvFx?                // TV power on / off running over the live feed area
     @Published var sheet: ActiveSheet?
     @Published var alertInfo: AlertInfo?
 
@@ -483,7 +484,17 @@ final class ViewModel: ObservableObject {
         mapWeb?.evaluateJavaScript("window.__gvSet&&window.__gvSet({split:\(mapSplit)});\(snap)window.gvSplit&&window.gvSplit(\(mapSplit))")
     }
 
+    /// WebRTC mode switches on like a TV, leaving it switches off.
+    func playTv(_ on: Bool) {
+        let fx = TvFx(on: on, start: Date())
+        tv = fx
+        DispatchQueue.main.asyncAfter(deadline: .now() + fx.duration) { [weak self] in
+            if self?.tv?.start == fx.start { self?.tv = nil }
+        }
+    }
+
     func setWmode(_ on: Bool) {
+        if wmode != on { playTv(on) }
         wmode = on
         UserDefaults.standard.set(on, forKey: "wmode")
         // Leaving WebRTC mode turns WebRTC completely off (server, viewers, decoder, libwebrtc), it must not keep
@@ -734,6 +745,46 @@ struct WaitingFeedView: View {
     }
 }
 
+struct TvFx {
+    let on: Bool
+    let start: Date
+    var duration: Double { on ? 1.4 : 0.9 }
+}
+
+/// Old TV tube. On: a dot stretches to a line, the line opens into the picture, the white glow fades.
+/// Off: the picture squeezes to a line, the line to a dot, the dot fades.
+struct TvTube: View {
+    let fx: TvFx
+
+    var body: some View {
+        GeometryReader { geo in
+            TimelineView(.animation) { ctx in
+                let t = min(1, max(0, ctx.date.timeIntervalSince(fx.start) / fx.duration))
+                let s = shape(t)
+                ZStack {
+                    Color.black
+                    WaitingFeedView().scaleEffect(x: s.x, y: s.y)
+                    Rectangle()
+                        .fill(Color.white.opacity(s.glow))
+                        .frame(width: geo.size.width * s.x, height: max(3, geo.size.height * s.y))
+                        .shadow(color: Color.white.opacity(s.glow), radius: 12)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func shape(_ t: Double) -> (x: CGFloat, y: CGFloat, glow: Double) {
+        func part(_ a: Double, _ b: Double) -> Double { min(1, max(0, (t - a) / (b - a))) }
+        if fx.on {
+            let w = part(0.05, 0.3), h = part(0.3, 0.6)
+            return (CGFloat(max(0.01, w)), CGFloat(max(0.008, h * h)), t < 0.05 ? 0 : 1 - part(0.35, 1))
+        }
+        let h = 1 - part(0, 0.4), w = 1 - part(0.4, 0.7)
+        return (CGFloat(max(0.01, w)), CGFloat(max(0.008, h * h)), part(0, 0.3) * (1 - part(0.7, 1)))
+    }
+}
+
 /// APK `GvrArrow.make`: three points (18,15.45) (32,29.46) (46,15.45) in a 64x44 box, an orange (#FFA400) round-capped
 /// stroke of 6.1 with a 2.1 wide transparent line cut out of its middle, so the chevron looks hollow.
 struct ArrowDownShape: View {
@@ -910,6 +961,7 @@ struct ContentView: View {
                             .allowsHitTesting(false)
                         // WebRTC mode: the radar page draws nothing, the APK shows this text natively.
                         if vm.wmode && !vm.hasVideo { WaitingFeedView() }
+                        if let fx = vm.tv, !vm.hasVideo { TvTube(fx: fx) }
                     }
                     .frame(width: videoW, height: stageShown).clipped()
                     .frame(width: w, height: stageShown, alignment: .leading)
@@ -995,6 +1047,7 @@ struct ContentView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
+            if vm.wmode { vm.playTv(true) }      // app opened in WebRTC mode
             GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() })
         }
         // only the system share sheet is a sheet; the other pop ups are drawn by GvPopups

@@ -1,6 +1,13 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.74).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.75).
+
+## 0.1.75
+(app version stays 0.1.17)
+- Switching to WebRTC: the live feed area powers on like an old TV. Back to RTMP Scanner: it powers off.
+- RTMP Scanner starts with a 3 s build-up: rings one at a time from the outside, then the cross towards the centre.
+- On app start, the effect of the current mode plays.
+Not compiled or tested on hardware.
 
 ## 0.1.74
 (app version stays 0.1.17)
