@@ -43,7 +43,7 @@ enum GShim {
         qr:function(s){post('qr',s);}, donate:function(){post('donate');},
         saveLog:function(){post('saveLog');}, exitApp:function(){post('exitApp');},
         logActivated:function(){post('logActivated');}, mapToggle:function(){post('mapToggle');},
-        mapOpen:function(){post('mapOpen');}
+        mapOpen:function(){post('mapOpen');}, openReleases:function(){post('openReleases');}
       };
     })();
     """
@@ -69,6 +69,8 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         case "mapOpen":      vm.openMapFs()
         case "qr":           if let s = d["a"] as? String { vm.sheet = .qr(s) }
         case "donate":       vm.sheet = .donate
+        case "openReleases":                             // About -> Check updates -> CHECK GITHUB
+            if let u = URL(string: "https://github.com/K-i-k-i-k/GoggleView-R/releases") { UIApplication.shared.open(u) }
         case "saveLog":      vm.saveLog()
         case "exitApp":      vm.exitApp()
         case "logActivated": UserDefaults.standard.set(true, forKey: "log")

@@ -1250,6 +1250,10 @@ var have=false,pts=[],heading=null;
 // Phone position (fullscreen only): blue dot + heading cone, and a light-blue line from the last drone coordinate
 var phoneLL=null,phoneHdg=null,pmOn=false,pcH=-2;
 var pl=L.polyline([],{color:'#7DBEFF',weight:3,opacity:.95,interactive:false});
+// Double-tap and button zoom animate the old drawing: a position update must not repaint a line at the new
+// zoom in the middle of that. Leaflet repaints every line when the animation ends.
+var setD=L.SVG.prototype._setPath;
+L.SVG.prototype._setPath=function(l,d){if(this._map&&this._map._animatingZoom)return;setD.call(this,l,d);};
 // Pinch zoom only stretches the old drawing until the fingers lift: redraw the paths on every pinch step
 map.on('zoom',function(e){if(!e.pinch)return;var r=map.getRenderer(pl);if(r&&r._map){r._reset();}});
 var pm=L.marker([0,0],{icon:L.divIcon({className:'',html:'<div id="pc"></div>',iconSize:[44,44],iconAnchor:[22,22]}),interactive:false,keyboard:false,zIndexOffset:900});

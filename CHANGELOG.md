@@ -2,6 +2,12 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.69).
 
+## 0.1.70
+(app version stays 0.1.17) - from Android GoggleView R v0.1.17
+- Map: a position update no longer repaints the lines in the middle of a double-tap or button zoom (blue line fix). Live map only; the flight log map preview is unchanged.
+- The RTMP Scanner / WebRTC option opens and closes with the slide / fade animation.
+- About: Check updates. Compares the installed version with the latest GitHub release and says if a newer one exists. GitHub only; nothing is downloaded or installed. When a newer one exists, CHECK GITHUB opens the releases page in Safari.
+
 ## 0.1.69
 (app version 0.1.17) - port of Android GoggleView R v0.1.17
 - Fullscreen map: path replay slider at the top (plays once for a loaded flight path), START / END labels.
