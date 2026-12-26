@@ -1042,7 +1042,7 @@ struct ContentView: View {
         }
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs || flights.page != .closed)
-        .background((vm.videoFs ? Color.black : Color(white: 15.0 / 255.0)).ignoresSafeArea())
+        .background((vm.videoFs ? Color.black : Color(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0)).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true

@@ -13,7 +13,7 @@ struct GogglesFlightsRoot: View {
 
     var body: some View {
         ZStack {
-            Color(white: 15.0 / 255.0)
+            Color(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0)
             switch store.page {
             case .closed:
                 EmptyView()
@@ -70,7 +70,7 @@ struct GogglesFlightListView: View {
                 .padding(.bottom, 20)
             }
         }
-        .background(Color(white: 15.0 / 255.0))
+        .background(Color(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0))
         .contentShape(Rectangle())
         // swipe left -> right = the "<" button (back to the fullscreen map)
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in

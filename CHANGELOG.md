@@ -1,6 +1,13 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.75).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.76).
+
+## 0.1.76
+(app version 0.1.18)
+- Background of the app, main menu, About and flight data pages is #241d17.
+- The mode dropdown triangle lights up white while pressed.
+- Icon left of "Map Overlay".
+Not compiled or tested on hardware.
 
 ## 0.1.75
 (app version stays 0.1.17)

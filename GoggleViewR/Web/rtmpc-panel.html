@@ -1,12 +1,13 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-  html,body{margin:0;background:#0f0f0f;color:#fff;font-family:sans-serif;-webkit-user-select:none;user-select:none}
+  html,body{margin:0;background:#241d17;color:#fff;font-family:sans-serif;-webkit-user-select:none;user-select:none}
   body{padding:16px;text-align:left}
   .row{position:relative;display:flex;align-items:center;justify-content:space-between;text-align:left}
   .lbl{font-size:16px}
   #lwrap{display:flex;align-items:center;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
-  #dd{font-size:13px;color:#ffa400;padding:10px 10px 10px 2px}
+  #dd{font-size:13px;color:#ffa400;padding:9px 6px;margin:0 4px 0 -4px;border-radius:8px}
+  #lwrap.press #dd{color:#fff;background:rgba(255,255,255,.28)}
   #ddm{visibility:hidden;opacity:0;pointer-events:none;transform:translateY(-10px);clip-path:inset(0 0 100% 0);transition:opacity .25s ease,transform .25s ease-out,clip-path .25s ease-out,visibility 0s linear .25s;position:absolute;left:0;top:100%;margin-top:2px;z-index:20;background:#2b2b2b;border:1px solid #ffa400;border-radius:14px;padding:8px 16px;font-size:15px;white-space:nowrap;cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}
   #ddm:active{background:#4a3a1c}
   #ddm.dis:active{background:#2b2b2b}
@@ -67,9 +68,9 @@
   #exitbtn:active .exbg{fill:#FF1F1F;stroke:#FF1F1F}
   #about{margin-top:0;box-sizing:border-box;width:110px;height:32px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;font-weight:bold;color:#ddd;background:none;border:1px solid #888;border-radius:8px}
   #about:active{background:#555;border-color:#999;color:#fff}
-  #aboutpg{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#0f0f0f;z-index:50;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #aboutpg{display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:#241d17;z-index:50;overflow-y:auto;-webkit-overflow-scrolling:touch}
   #aboutpg.show{display:block}
-  #aboutpg .bar{display:flex;align-items:center;padding:14px 12px;border-bottom:1px solid #222;position:sticky;top:0;background:#0f0f0f}
+  #aboutpg .bar{display:flex;align-items:center;padding:14px 12px;border-bottom:1px solid #222;position:sticky;top:0;background:#241d17}
   #aboutpg .back{font-size:22px;font-weight:bold;color:#ffa400;padding:4px 12px 4px 6px}
   #aboutpg .ttl2{font-size:18px;font-weight:bold;color:#fff}
   #aboutpg .body{padding:28px 20px 40px;text-align:center}
@@ -81,7 +82,7 @@
   #aboutpg .back:active{color:#fff}
   #bapply:active,#bapply.sel:active{background:#555;border-color:#999;color:#fff}
   #bauto:active,#bauto.sel:active{background:#000;border-color:#ffa400;color:#ffa400}
-  #aboutpg #chkupd{display:table;margin:26px auto 0;background:#0f0f0f;color:#ffa400}
+  #aboutpg #chkupd{display:table;margin:26px auto 0;background:#241d17;color:#ffa400}
   #aboutpg #chkupd:active{background:#ffa400;color:#000}
   #aboutpg #donate{display:table;margin:14px auto 0}
   #aboutpg #chkupd,#aboutpg #donate{width:190px;box-sizing:border-box;padding:12px 0;text-align:center;border:1px solid #ffa400}
@@ -155,7 +156,7 @@
 <div class="grp"><div class="lbl">Bitrate</div><div class="sub" id="bsub">Auto sends the video untouched. Enter a number in Mbps and press Apply to re-encode the video to that bitrate before sending, using the phone's hardware encoder</div><div class="chips" id="gb"></div>
 <div id="brow"><input id="bin" type="number" inputmode="decimal" min="0.1" max="20" step="0.1" placeholder="Mbps"><div id="bapply">Apply</div><div id="bauto">Auto</div></div></div>
 
-<div class="grp" id="mapgrp"><div class="mrow"><div><div class="lbl">Map Overlay</div><div class="sub" id="mapst">Off</div></div><div class="mctl"><div id="mopen">OPEN</div><div class="sw" id="msw"></div></div></div></div>
+<div class="grp" id="mapgrp"><div class="mrow"><div><div class="lbl"><img alt="" src="data:image/png;base64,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" style="height:20px;vertical-align:-4px;margin-right:6px">Map Overlay</div><div class="sub" id="mapst">Off</div></div><div class="mctl"><div id="mopen">OPEN</div><div class="sw" id="msw"></div></div></div></div>
 
 <div class="grp" id="statgrp"><div id="statrow"><div class="sbox"><div class="stl">LIVE LINK</div><div class="stv" id="stat">Bitrate: --
 FPS: --
@@ -544,7 +545,11 @@ document.getElementById('qbig').addEventListener('click',qrClose);
     var t=Date.now(); if(t-mLast>2000) mTaps=0; mLast=t; mTaps++;
     if(mTaps>=5){ mTaps=0; try{ G.setWmode(!WM); }catch(e){} info(); ui(); }
   }
-  var lw=document.getElementById('lwrap'),ddm=document.getElementById('ddm');
+  var lw=document.getElementById('lwrap'),ddm=document.getElementById('ddm'),dd=lw;
+  // white press highlight on the triangle; kept a moment so a quick tap still shows it
+  var pressOff;
+  dd.addEventListener('pointerdown',function(){ clearTimeout(pressOff); dd.classList.add('press'); });
+  ['pointerup','pointercancel','pointerleave'].forEach(function(n){ dd.addEventListener(n,function(){ pressOff=setTimeout(function(){ dd.classList.remove('press'); },180); }); });
   lw.addEventListener('click',function(){ info(); ui(); ddm.classList.toggle('show'); });
   ddm.addEventListener('click',function(){ info(); if(S.on){ ui(); return; } try{ G.setWmode(!WM); }catch(x){} ddm.classList.remove('show'); setTimeout(function(){info();ui();},150); });
   // touchstart, not click: iOS sends no click to the document for taps on plain areas

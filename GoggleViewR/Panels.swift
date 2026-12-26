@@ -143,8 +143,8 @@ struct WebPanel: UIViewRepresentable {
             ? HeadWebView(frame: .zero, configuration: cfg)
             : WKWebView(frame: .zero, configuration: cfg)
         wv.isOpaque = false
-        wv.backgroundColor = UIColor(white: 15.0 / 255.0, alpha: 1)
-        wv.scrollView.backgroundColor = UIColor(white: 15.0 / 255.0, alpha: 1)
+        wv.backgroundColor = UIColor(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0, alpha: 1)
+        wv.scrollView.backgroundColor = UIColor(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0, alpha: 1)
         wv.scrollView.bounces = false
         wv.scrollView.showsVerticalScrollIndicator = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never
