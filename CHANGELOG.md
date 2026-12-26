@@ -2,6 +2,11 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.87).
 
+## 0.1.89
+(app version stays 0.1.18)
+- The up arrow (hide bar) fades away when turning to portrait and fades back in when turning to landscape.
+Not compiled or tested on hardware.
+
 ## 0.1.88
 (app version stays 0.1.18)
 - Rotating the phone: the map no longer shows for a moment during the turn; it slides in after it (both directions).

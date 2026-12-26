@@ -488,6 +488,12 @@ final class ViewModel: ObservableObject {
         }
     }
 
+    /// Tells the panel pages the orientation right away.
+    func pushLand() {
+        let js = "window.__setGS&&window.__setGS({land:\(landscape)});window.dispatchEvent(new Event('resize'))"
+        for p in panels { p.v?.evaluateJavaScript(js) }
+    }
+
     private var toastWork: DispatchWorkItem?
 
     /// Short message at the bottom (APK Toast).
@@ -1112,6 +1118,7 @@ struct ContentView: View {
             .onChange(of: Int(slotH)) { vm.setMapSlot($0) }
             .onChange(of: land) { isLand in
                 vm.landscape = isLand
+                vm.pushLand()                                    // the up arrow reacts at once, not at the next tick
                 // Back to portrait cancels the hidden head bar (the up arrow has to be tapped again in landscape).
                 if !isLand { vm.showHead() }
                 if isLand && !vm.rotating { vm.replayMap(after: 0.5) }   // normally done by RotationWatch
