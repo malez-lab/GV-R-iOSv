@@ -37,6 +37,7 @@ enum GShim {
         wbr:function(){return S.wbr|0;}, report:function(){return "Log unavailable";},
         toggle:function(){post('toggle');}, rescan:function(){post('rescan');},
         full:function(i){post('full',i);}, hideHead:function(){post('hideHead');},
+        menu:function(o){post('menu',o?1:0);},
         setPort:function(i){post('setPort',i);}, setPortBtn:function(){post('setPortBtn');},
         setWmode:function(b){post('setWmode',b);}, setBitrate:function(i){post('setBitrate',i);},
         wsetbr:function(i){post('wsetbr',i);}, wtoggle:function(){post('wtoggle');},
@@ -59,7 +60,8 @@ final class GHandler: NSObject, WKScriptMessageHandler {
         let rtmp = RtmpClient.shared
         switch n {
         case "full":         vm.full = ((d["a"] as? Int) ?? 0) == 1
-        case "hideHead":     vm.headHidden = true; vm.showArrow()
+        case "menu":         vm.headMenu = ((d["a"] as? Int) ?? 0) == 1 && !vm.headHidden
+        case "hideHead":     vm.headMenu = false; vm.headHidden = true; vm.showArrow()
         case "toggle":       rtmp.toggle()
         case "rescan":       rtmp.rescan()
         case "setPort":      if let p = d["a"] as? Int { rtmp.port = p }
@@ -145,6 +147,10 @@ struct WebPanel: UIViewRepresentable {
         wv.isOpaque = false
         wv.backgroundColor = UIColor(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0, alpha: 1)
         wv.scrollView.backgroundColor = UIColor(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0, alpha: 1)
+        if mode == "head" {                // the page paints the bar; below it the video shows through
+            wv.backgroundColor = .clear
+            wv.scrollView.backgroundColor = .clear
+        }
         wv.scrollView.bounces = false
         wv.scrollView.showsVerticalScrollIndicator = false
         wv.scrollView.contentInsetAdjustmentBehavior = .never

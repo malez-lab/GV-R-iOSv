@@ -144,6 +144,18 @@ final class ViewModel: ObservableObject {
     // UI state (mirrors GvrHome: head / stage / lower, `hid`, `full`)
     @Published var full = false
     @Published var headHidden = false
+    @Published var mapIn = true            // false for a moment so the map can slide in again
+
+    /// Map Overlay already on: replay its slide-in (switch to WebRTC, turn to landscape).
+    func replayMap(after delay: Double = 0.05) {
+        guard mapSplit else { return }
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { mapIn = false }        // no slide out: it is simply not there yet
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            withAnimation(.easeInOut(duration: 0.45)) { self?.mapIn = true }
+        }
+    }
+    @Published var headMenu = false        // mode option open: the head view overlaps the video
     @Published var videoFs = false          // double-tap on the live video -> fullscreen video (APK GvrDbl)
     @Published var arrowState = 0           // chevron that brings the hidden head bar back (APK GvrArrow.state): 0 gone, 1 sliding in / holding, 2 sliding out
     @Published var arrowAtRest = false      // false = parked above the screen edge and transparent, true = in place (APK translationY / alpha)
@@ -433,7 +445,7 @@ final class ViewModel: ObservableObject {
     /// but they do not always pick the new size up until the next rotation, so nudge them: a layout pass and a
     /// `resize` event for the pages (map box, radar, lower panel), now and once more shortly after.
     func relayoutSoon() {
-        for d in [0.05, 0.35] {
+        for d in [0.05, 0.35, 0.55] {
             DispatchQueue.main.asyncAfter(deadline: .now() + d) { [weak self] in
                 guard let self = self else { return }
                 let js = "window.dispatchEvent(new Event('resize'))"
@@ -495,6 +507,7 @@ final class ViewModel: ObservableObject {
 
     func setWmode(_ on: Bool) {
         if wmode != on { playTv(on) }
+        if on && !wmode { replayMap(after: 1.4) }      // once the TV has powered on
         wmode = on
         UserDefaults.standard.set(on, forKey: "wmode")
         // Leaving WebRTC mode turns WebRTC completely off (server, viewers, decoder, libwebrtc), it must not keep
@@ -917,7 +930,7 @@ struct ContentView: View {
             let stageH = (vm.headHidden && land) ? min(w * 9 / 16, h * 3 / 4) : base
             let vfs = vm.videoFs
             let showHead = !vm.full && !(land && vm.headHidden) && !vfs
-            let headH: CGFloat = showHead ? 100 : 0
+            let headH: CGFloat = showHead ? 64 : 0
             let stageShown: CGFloat = vfs ? h : (vm.full ? 0 : stageH)
             let cropOn = vfs && vm.fsCrop != 0
             let fsBw = min(w, h * 16 / 9)
@@ -926,20 +939,21 @@ struct ContentView: View {
             // right 35% of the video stage (portrait: only while a video feed exists).
             let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
             // Landscape + map box on: the video is split with the map - it lives in the left 65 % and is
-            // centred there, instead of being centred on the whole stage with the map covering its right part.
-            let splitVideo = land && mapShown && !vm.mapFs
-            let videoW: CGFloat = splitVideo ? w * 0.65 : w
+            // centred there; nothing of it is covered.
+            let mapHere = vm.mapFs || (mapShown && vm.mapIn && (!land || vm.landscape))   // no one-frame flash on turning      // false = still outside, about to slide in
+            let videoW: CGFloat = (land && mapHere && !vm.mapFs) ? w * 0.65 : w
             // Portrait + Map Overlay: like the APK (`GvrStack`) the map is NOT split with the video. It is a full-width box
             // right under the video, min(video height, 30 % of the screen) high, inside the lower panel (which keeps a
             // spacer of that height free) and it scrolls with that panel.
             let stacked = !land && !vm.mapFs
-            let slotH: CGFloat = (stacked && mapShown) ? min(stageH, h * 0.3) : 0
+            let fullSlot = min(stageH, h * 0.3)
+            let slotH: CGFloat = (stacked && mapShown) ? fullSlot : 0
             let lowerTop = headH + stageShown
             let mapRect: CGRect = vm.mapFs
                 ? CGRect(x: 0, y: 0, width: w, height: h)
                 : (stacked
-                    ? CGRect(x: 0, y: lowerTop + vm.slotTop - vm.lowerScrollY, width: w, height: max(slotH, 1))
-                    : CGRect(x: w * 0.65, y: headH, width: w * 0.35, height: max(stageShown, 1)))
+                    ? CGRect(x: 0, y: lowerTop + vm.slotTop - vm.lowerScrollY - (mapHere ? 0 : fullSlot), width: w, height: max(fullSlot, 1))   // hidden = above its slot, under the feed
+                    : CGRect(x: mapHere ? w * 0.65 : w, y: headH, width: w * 0.35, height: max(stageShown, 1)))
             // the stacked map must never draw over the video / head bar when the panel is scrolled
             let mapClip: CGRect = stacked ? CGRect(x: 0, y: lowerTop, width: w, height: max(h - lowerTop, 0))
                                           : CGRect(x: 0, y: 0, width: w, height: h)
@@ -948,7 +962,10 @@ struct ContentView: View {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     WebPanel(vm: vm, mode: "head")
-                        .frame(height: headH).clipped()
+                        .frame(height: vm.headMenu ? 110 : 64)                   // keeps its size and slides up
+                        .frame(height: headH, alignment: vm.headMenu ? .top : .bottom)
+                        .clipShape(RectShape(rect: CGRect(x: 0, y: 0, width: w, height: vm.headMenu ? 110 : headH)))
+                        .zIndex(1)
 
                     ZStack {
                         // APK a.a.onMeasure: crop mode = a 16:9 box (as large as fits) filled by the picture, mode 2 zoomed 4/3
@@ -1029,12 +1046,15 @@ struct ContentView: View {
                 }
             }
             .frame(width: w, height: h)
+            .animation(.easeInOut(duration: 0.45), value: vm.headHidden)
+            .animation(.easeInOut(duration: 0.45), value: vm.mapSplit)   // Map Overlay switch
             .onAppear { vm.landscape = land; vm.setMapSlot(Int(slotH)) }
             .onChange(of: Int(slotH)) { vm.setMapSlot($0) }
             .onChange(of: land) { isLand in
                 vm.landscape = isLand
                 // Back to portrait cancels the hidden head bar (the up arrow has to be tapped again in landscape).
                 if !isLand { vm.showHead() }
+                if isLand { vm.replayMap(after: 0.5) }          // after the rotation has settled
                 vm.relayoutSoon()
             }
             .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
@@ -1047,7 +1067,7 @@ struct ContentView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
-            if vm.wmode { vm.playTv(true) }      // app opened in WebRTC mode
+            if vm.wmode { vm.playTv(true); vm.replayMap(after: 1.4) }      // app opened in WebRTC mode: TV, then the map
             GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() })
         }
         // only the system share sheet is a sheet; the other pop ups are drawn by GvPopups

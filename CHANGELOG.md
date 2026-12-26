@@ -1,6 +1,65 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.76).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.87).
+
+## 0.1.87
+(app version stays 0.1.18)
+- Bitrate and Map Overlay icons and texts are aligned with each other.
+Not compiled or tested on hardware.
+
+## 0.1.86
+(app version stays 0.1.18)
+- App opened in WebRTC mode with the map on: TV power-on first, then the map slides in.
+Not compiled or tested on hardware.
+
+## 0.1.85
+(app version stays 0.1.18)
+- Switching to WebRTC with the map on: the map slides in after the TV power-on has finished.
+Not compiled or tested on hardware.
+
+## 0.1.84
+(app version stays 0.1.18)
+- The replayed map slide starts after the rotation has finished, with no jump before it.
+Not compiled or tested on hardware.
+
+## 0.1.83
+(app version stays 0.1.18)
+- Map Overlay already on: the map slides in again when switching to WebRTC and when turning to landscape.
+Not compiled or tested on hardware.
+
+## 0.1.82
+(app version stays 0.1.18)
+- The mode option hangs below the bar, over the video; the bar keeps its short height.
+Not compiled or tested on hardware.
+
+## 0.1.81
+(app version stays 0.1.18)
+- The mode option opens under the title again, sized to fit the shorter bar.
+Not compiled or tested on hardware.
+
+## 0.1.80
+(app version stays 0.1.18)
+- Landscape with Map Overlay: video 65 % / map 35 %, the video centred in its own 65 % (replaces 0.1.79's covering map).
+Not compiled or tested on hardware.
+
+## 0.1.79
+(app version stays 0.1.18)
+- Map Overlay in landscape: the video stays centred at full size; the map slides over its right side.
+- New icon left of "Bitrate".
+Not compiled or tested on hardware.
+
+## 0.1.78
+(app version stays 0.1.18)
+- Map Overlay switch: the map comes down from under the feed (portrait) or slides in from the right while the feed
+  narrows (landscape), and leaves the same way.
+- Icon left of "Bitrate".
+Not compiled or tested on hardware.
+
+## 0.1.77
+(app version stays 0.1.18)
+- Lower top bar (64 instead of 100). The mode list opens over the title so it still fits.
+- Landscape: the bar slides up / down and the video and map area grows / shrinks with it.
+Not compiled or tested on hardware.
 
 ## 0.1.76
 (app version 0.1.18)
