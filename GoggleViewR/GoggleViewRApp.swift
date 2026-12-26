@@ -146,14 +146,43 @@ final class ViewModel: ObservableObject {
     @Published var headHidden = false
     @Published var mapIn = true            // false for a moment so the map can slide in again
 
-    /// Map Overlay already on: replay its slide-in (switch to WebRTC, turn to landscape).
+    private(set) var rotating = false      // between the start and the end of a screen rotation
+    private var mapInWork: DispatchWorkItem?
+
+    /// The screen starts to turn. UIKit animates every view from its old frame and opacity to the new ones, so the map
+    /// was seen crossing the screen for a moment. It is taken off at once (UIKit `isHidden`, which is not animated).
+    func rotationBegan() {
+        rotating = true
+        mapInWork?.cancel()
+        guard !mapFs else { return }               // the fullscreen map simply turns with the screen
+        mapWeb?.isHidden = true
+        var still = Transaction(); still.disablesAnimations = true
+        withTransaction(still) { mapIn = false }
+    }
+
+    /// The turn is done: the map is put back outside its place and slides in (portrait and landscape).
+    func rotationEnded() {
+        rotating = false
+        mapWeb?.isHidden = false
+        slideMapIn(after: 0.05)
+        nudgeMap()
+    }
+
+    private func slideMapIn(after delay: Double) {
+        mapInWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            withAnimation(.easeInOut(duration: 0.45)) { self?.mapIn = true }
+        }
+        mapInWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// Map Overlay already on: replay its slide-in (switch to WebRTC, app start).
     func replayMap(after delay: Double = 0.05) {
         guard mapSplit else { return }
         var still = Transaction(); still.disablesAnimations = true
         withTransaction(still) { mapIn = false }        // no slide out: it is simply not there yet
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            withAnimation(.easeInOut(duration: 0.45)) { self?.mapIn = true }
-        }
+        slideMapIn(after: delay)
     }
     @Published var headMenu = false        // mode option open: the head view overlaps the video
     @Published var videoFs = false          // double-tap on the live video -> fullscreen video (APK GvrDbl)
@@ -875,6 +904,35 @@ enum GvTouchWatch {
     }
 }
 
+/// Reports the start and the end of a screen rotation. SwiftUI only shows the new size, which is too late to hide
+/// something before UIKit's rotation animation.
+struct RotationWatch: UIViewControllerRepresentable {
+    let onBegin: () -> Void
+    let onEnd: () -> Void
+
+    final class Controller: UIViewController {
+        var onBegin: (() -> Void)?
+        var onEnd: (() -> Void)?
+        override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            onBegin?()
+            let end = onEnd
+            coordinator.animate(alongsideTransition: nil) { _ in end?() }
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Controller {
+        let c = Controller()
+        c.view.isUserInteractionEnabled = false
+        c.view.backgroundColor = .clear
+        return c
+    }
+    func updateUIViewController(_ c: Controller, context: Context) {
+        c.onBegin = onBegin
+        c.onEnd = onEnd
+    }
+}
+
 /// A shape that is just a fixed rectangle in the parent's coordinate space (used to clip the stacked map).
 struct RectShape: Shape {
     let rect: CGRect
@@ -936,8 +994,9 @@ struct ContentView: View {
             let fsBw = min(w, h * 16 / 9)
             let fsBox = CGSize(width: fsBw, height: fsBw * 9 / 16)
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
-            // right 35% of the video stage (portrait: only while a video feed exists).
-            let mapShown = vm.mapFs || (vm.mapSplit && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
+            // right 35% of the video stage (portrait: only while a video feed exists). WebRTC mode only: the RTMP
+            // scanner never shows the box (the fullscreen map from OPEN works in both modes).
+            let mapShown = vm.mapFs || (vm.mapSplit && vm.wmode && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
             // Landscape + map box on: the video is split with the map - it lives in the left 65 % and is
             // centred there; nothing of it is covered.
             let mapHere = vm.mapFs || (mapShown && vm.mapIn && (!land || vm.landscape))   // no one-frame flash on turning      // false = still outside, about to slide in
@@ -977,8 +1036,8 @@ struct ContentView: View {
                             .opacity(vm.hasVideo ? 0 : 1)
                             .allowsHitTesting(false)
                         // WebRTC mode: the radar page draws nothing, the APK shows this text natively.
-                        if vm.wmode && !vm.hasVideo { WaitingFeedView() }
-                        if let fx = vm.tv, !vm.hasVideo { TvTube(fx: fx) }
+                        if vm.wmode && !vm.hasVideo { WaitingFeedView().transition(.identity) }
+                        if let fx = vm.tv, !vm.hasVideo { TvTube(fx: fx).transition(.identity) }   // no extra fade
                     }
                     .frame(width: videoW, height: stageShown).clipped()
                     .frame(width: w, height: stageShown, alignment: .leading)
@@ -1048,18 +1107,21 @@ struct ContentView: View {
             .frame(width: w, height: h)
             .animation(.easeInOut(duration: 0.45), value: vm.headHidden)
             .animation(.easeInOut(duration: 0.45), value: vm.mapSplit)   // Map Overlay switch
+            .animation(.easeInOut(duration: 0.45), value: vm.wmode)      // to RTMP scanner: the map slides out
             .onAppear { vm.landscape = land; vm.setMapSlot(Int(slotH)) }
             .onChange(of: Int(slotH)) { vm.setMapSlot($0) }
             .onChange(of: land) { isLand in
                 vm.landscape = isLand
                 // Back to portrait cancels the hidden head bar (the up arrow has to be tapped again in landscape).
                 if !isLand { vm.showHead() }
-                if isLand { vm.replayMap(after: 0.5) }          // after the rotation has settled
+                if isLand && !vm.rotating { vm.replayMap(after: 0.5) }   // normally done by RotationWatch
                 vm.relayoutSoon()
             }
             .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
             .onChange(of: vm.full) { if $0 { vm.hideArrowNow() } }
         }
+        .background(RotationWatch(onBegin: { [weak vm] in vm?.rotationBegan() },
+                                  onEnd: { [weak vm] in vm?.rotationEnded() }))
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs || flights.page != .closed)
         .background((vm.videoFs ? Color.black : Color(red: 0x24 / 255.0, green: 0x1D / 255.0, blue: 0x17 / 255.0)).ignoresSafeArea())

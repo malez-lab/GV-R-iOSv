@@ -2,6 +2,13 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.87).
 
+## 0.1.88
+(app version stays 0.1.18)
+- Rotating the phone: the map no longer shows for a moment during the turn; it slides in after it (both directions).
+- RTMP Scanner mode: the Map Overlay box is hidden, also in landscape. It slides back in WebRTC mode.
+- Text keeps the same size in landscape as in portrait.
+Not compiled or tested on hardware.
+
 ## 0.1.87
 (app version stays 0.1.18)
 - Bitrate and Map Overlay icons and texts are aligned with each other.
