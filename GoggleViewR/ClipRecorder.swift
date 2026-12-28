@@ -166,7 +166,7 @@ final class ClipRecorder {
 
     private func cutAndWrite() {
         guard let newest = ring.last?.pts else {
-            say("No video to save yet. The clip needs the goggles picture while the map is open.")
+            GvLog.log("clip: " + "No video to save yet. The clip needs the goggles picture while the map is open.")
             return
         }
         // only the newest run with one format (SPS/PPS change = new stream)
@@ -176,12 +176,12 @@ final class ClipRecorder {
               let f = CMSampleBufferGetFormatDescription(ring[lo - 1].sb),
               let l = lastFmt, CFEqual(f, l) { lo -= 1 }
         let keys = (lo..<ring.count).filter { ring[$0].key }
-        guard !keys.isEmpty else { say("No video to save yet (waiting for a keyframe)"); return }
+        guard !keys.isEmpty else { GvLog.log("clip: " + "No video to save yet (waiting for a keyframe)"); return }
         // first keyframe that makes the clip at most 28 s; if that leaves under 1 s, take the one before it
         var pick = keys.firstIndex(where: { newest - ring[$0].pts <= Self.windowSeconds }) ?? (keys.count - 1)
         if newest - ring[keys[pick]].pts < 1.0 && pick > 0 { pick -= 1 }
         let items = Array(ring[keys[pick]...])
-        guard items.count > 1 else { say("No video to save yet"); return }
+        guard items.count > 1 else { GvLog.log("clip: " + "No video to save yet"); return }
         let seconds = Int((newest - items[0].pts).rounded())
         let url = Self.newURL()
         DispatchQueue.global(qos: .userInitiated).async { [self] in

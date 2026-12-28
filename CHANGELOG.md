@@ -10,6 +10,7 @@
 - Map tiles are redrawn after a rotation / resize (fresh layer over the old one, no flicker).
 - Portrait: the map slides once, with the video feed (no second slide).
 - Log map page: lines stay correct during zoom.
+- No "No video to save yet" pop-up on SAVE MAP (it is only written to the log).
 Not compiled or tested on hardware.
 
 ## 0.1.89
