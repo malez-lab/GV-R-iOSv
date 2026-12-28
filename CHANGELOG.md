@@ -1,6 +1,16 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.17**. The entries below keep their own numbering (the newest is 0.1.87).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.19**. The entries below keep their own numbering (the newest is 0.1.90).
+
+## 0.1.90
+(app version 0.1.19) - map behaviour matched to Android 0.1.19
+- SAVED stays until DISCARD: live GPS no longer drops the saved state after 5 s at another position.
+- DISCARD is only active while SAVED (it no longer cancels a flight-log preview).
+- Flight log added while SAVED: it replaces the saved map and is saved right away.
+- Map tiles are redrawn after a rotation / resize (fresh layer over the old one, no flicker).
+- Portrait: the map slides once, with the video feed (no second slide).
+- Log map page: lines stay correct during zoom.
+Not compiled or tested on hardware.
 
 ## 0.1.89
 (app version stays 0.1.18)

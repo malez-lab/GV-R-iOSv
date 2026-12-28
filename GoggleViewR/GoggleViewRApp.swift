@@ -179,7 +179,8 @@ final class ViewModel: ObservableObject {
 
     /// Map Overlay already on: replay its slide-in (switch to WebRTC, app start).
     func replayMap(after delay: Double = 0.05) {
-        guard mapSplit else { return }
+        // Landscape only: in portrait the stacked map slides with the video feed, a second slide would show it twice.
+        guard mapSplit, landscape else { return }
         var still = Transaction(); still.disablesAnimations = true
         withTransaction(still) { mapIn = false }        // no slide out: it is simply not there yet
         slideMapIn(after: delay)
@@ -1061,6 +1062,8 @@ struct ContentView: View {
                     .clipShape(RectShape(rect: mapClip))
                     .opacity(mapShown ? 1 : 0)
                     .allowsHitTesting(mapTouch && flights.page == .closed)
+                    // APK `GvrSlide`: the portrait map slides down when the feed appears and back up when it is lost.
+                    .animation(.easeInOut(duration: 0.45), value: vm.hasVideo)
                     .onChange(of: mapShown) { _ in vm.nudgeMap() }
                     .onChange(of: mapRect.size) { _ in vm.nudgeMap() }
 

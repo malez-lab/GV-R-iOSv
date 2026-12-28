@@ -746,7 +746,7 @@ body.rpon .btn,body.rpon .leaflet-top{margin-top:30px}
   <div id="bBack" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
   <div id="bBar"><div id="bSave">SAVE MAP</div><div id="bDisc" class="off">DISCARD</div></div>
   <div id="bBk" class="btn" title="Back"><svg viewBox="0 0 24 24"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. You can press SAVE MAP again. A path from a flight log or saved map is erased when a new live position arrives.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
+  <div id="dlg"><div id="dlgp"><b>Cancel saved map?</b>SAVED goes back to SAVE MAP. You can press SAVE MAP again. After DISCARD, the next live position replaces the old path.<div class="row"><div id="dYes">DISCARD</div><div id="dNo">CANCEL</div></div></div></div>
   <div id="grip"></div>
 </div>
 <div id="sl"><span>Transparency</span><input id="ta" type="range" min="0" max="75" step="1" value="0"><span id="tv">0%</span></div>
@@ -1382,6 +1382,32 @@ function slKick(){clearTimeout(slT);if(!slOn)return;slT=setTimeout(function(){if
 ['pointerdown','touchstart','mousedown'].forEach(function(n){sl.addEventListener(n,function(){slHold=true;slKick();},true);});
 ['pointerup','pointercancel','touchend','touchcancel','mouseup'].forEach(function(n){window.addEventListener(n,function(){if(slHold){slHold=false;slKick();}},true);});
 ['pointermove','touchmove','input','change'].forEach(function(n){sl.addEventListener(n,slKick,true);});
+// Rotating or re-laying out the app can leave parts of the map unpainted (black) until a zoom:
+// redraw the tiles once the size has settled.
+var healT=[],swapping=false;
+// no flicker: draw a fresh layer over the old one, then drop the old one once the new one is ready
+function healTiles(){
+  var off=offlineOn,old=off?pbfLayer:tiles;
+  if(swapping||!old||!map.hasLayer(old)||!box.clientWidth||!box.clientHeight)return;
+  map.invalidateSize();
+  var fresh=off?new PbfLayer(old.options):L.tileLayer(TILE_URL,old.options),bad=false,done=false;
+  swapping=true;
+  fresh.on('tileerror',function(){bad=true;if(!off){probe();}});
+  function finish(){
+    if(done)return;done=true;swapping=false;
+    var cur=off?pbfLayer:tiles;
+    if(cur!==fresh||offlineOn!==off){map.removeLayer(old);map.removeLayer(fresh);return;} // switched online/offline meanwhile
+    if(bad){map.removeLayer(fresh);if(off){pbfLayer=old;}else{tiles=old;}}
+    else{map.removeLayer(old);if(!off){fresh.on('tileerror',function(){netEl.style.display='block';probe();});fresh.on('tileload',function(){netEl.style.display='none';});}}
+  }
+  fresh.once('load',function(){setTimeout(finish,350);});
+  if(off){pbfLayer=fresh;}else{tiles=fresh;}
+  fresh.addTo(map);
+  setTimeout(function(){if(!done){bad=true;finish();}},8000);
+}
+function healLater(){healT.forEach(clearTimeout);healT=[setTimeout(healTiles,800),setTimeout(healTiles,2200)];}
+window.addEventListener('resize',healLater);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)healLater();});
 layout();btns();applyT();placeDefault(false);
 try{if(window.GVMap&&window.GVMap.split()){window.gvSplit(true);}}catch(e){}
 
@@ -1484,20 +1510,8 @@ function bearing(a,b){
 function onFix(lat,lon){
   if(preview)return;
   var ll=L.latLng(lat,lon);ll.tm=Date.now()/1000;
-  if(savedMode){
-    if(ll.distanceTo(savedLast)<=2.5){pend=[];diffSince=null;return;}
-    var now=Date.now();
-    if(diffSince===null){diffSince=now;pend=[];}
-    pend.push(ll);if(pend.length>6000){pend.shift();}
-    if(now-diffSince<5000){return;}
-    savedMode=false;diffSince=null;oldPath=false;
-    try{window.GVMap.unpin();}catch(e){}
-    pts=pend;pend=[];line.setLatLngs(pts);heading=null;
-    if(pts.length>1&&pts[pts.length-2].distanceTo(ll)>=3){heading=bearing(pts[pts.length-2],ll);}
-    marker.setLatLng(ll);setAc();follow=true;followPhone=false;btns();updSave();
-    map.setView(ll,17,{animate:false});
-    return;
-  }
+  // SAVED: live GPS leaves the map completely alone until DISCARD
+  if(savedMode)return;
   if(oldPath){
     // first new live fix after DISCARD: erase the log path and start a new live path
     oldPath=false;pts=[];line.setLatLngs(pts);heading=null;
@@ -1518,13 +1532,13 @@ function onFix(lat,lon){
   marker.setLatLng(ll);setAc();
   if(follow){map.panTo(ll,{animate:false});}
 }
-// Saved map: kept on the phone until a new, different position keeps arriving for 5 s
+// Saved map: kept on the phone until DISCARD
 var savedMode=false,savedLast=null,pend=[],diffSince=null,preview=false;
 // oldPath: the path on screen came from a flight log or a saved map, not from live fixes
 var oldPath=false;
 var bSave=document.getElementById('bSave'),flashT=null;
 var bDisc=document.getElementById('bDisc'),dlg=document.getElementById('dlg');
-function updSave(){clearTimeout(flashT);bSave.textContent=savedMode?'SAVED':'SAVE MAP';bDisc.className=(savedMode||preview)?'':'off';repShow();}
+function updSave(){clearTimeout(flashT);bSave.textContent=savedMode?'SAVED':'SAVE MAP';bDisc.className=savedMode?'':'off';repShow();}
 function flash(t){bSave.textContent=t;clearTimeout(flashT);flashT=setTimeout(updSave,1500);}
 function saveMap(){
   var P=pts.slice();
@@ -1537,7 +1551,7 @@ function saveMap(){
   updSave();
 }
 bSave.addEventListener('click',saveMap);
-bDisc.addEventListener('click',function(){if(preview){cancelPreview();return;}if(savedMode){dlg.style.display='flex';}});
+bDisc.addEventListener('click',function(){if(savedMode){dlg.style.display='flex';}});
 document.getElementById('dNo').addEventListener('click',function(){dlg.style.display='none';});
 document.getElementById('dYes').addEventListener('click',discardMap);
 function discardMap(){
@@ -1572,13 +1586,15 @@ function takeLog(){
   clearTimeout(ldT);ldEl.style.display='flex';
   pts=o.p.map(function(a){return L.latLng(a[0],a[1]);});
   var last=pts[pts.length-1];
+  // already SAVED: the log replaces the saved map and is saved right away
+  var wasSaved=savedMode;
   preview=true;oldPath=true;savedMode=false;savedLast=null;pend=[];diffSince=null;
   setTimes(o);line.setLatLngs(pts);have=true;waitEl.style.display='none';
   heading=(typeof o.h==='number')?o.h:null;
   marker.addTo(map);marker.setLatLng(last);setAc();
   follow=true;followPhone=false;btns();dlg.style.display='none';updSave();
   function show(){window.gvOpenFs();map.invalidateSize();map.setView(last,o.z||17,{animate:false});}
-  show();setTimeout(show,700);
+  show();if(wasSaved){saveMap();}setTimeout(show,700);
   ldT=setTimeout(function(){show();ldEl.style.display='none';},1200);
 }
 function cancelPreview(){
