@@ -8,6 +8,9 @@
 - Double tap on the floating map: the fullscreen video ends and the full map opens. Closing it returns to the normal screen.
 - Fullscreen video, 16:9 zoom: the picture may use the whole screen width.
 - Bitrate: new icon, label on the icon's bottom line; the grey texts sit a bit lower.
+- Fullscreen video: swipe from left to right to go back to the main menu.
+- RTMP Scanner: the Port button is always shown (no more tapping "No server"), greyed out like Rescan while the scanner is off.
+- About: new description text.
 Not compiled or tested on hardware.
 
 ## 0.1.90

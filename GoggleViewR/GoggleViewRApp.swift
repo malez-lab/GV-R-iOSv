@@ -368,6 +368,12 @@ final class ViewModel: ObservableObject {
         }
     }
 
+    /// Swipe left to right over the fullscreen video (also over the floating map) = back to the main menu.
+    func swipeBack() {
+        guard videoFs, !mapFs, alertInfo == nil, GogglesFlightStore.shared.page == .closed else { return }
+        toggleVideoFs()
+    }
+
     func setVideoFs(_ on: Bool) {
         guard videoFs != on else { return }
         videoFs = on
@@ -874,12 +880,16 @@ struct ArrowDownShape: View {
 final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private let onDrag: () -> Void
     private let onTouch: (() -> Void)?
+    private let onSwipeRight: (() -> Void)?
+    private var swipeArmed = false              // one finger, so far a candidate for "swipe right = back"
+    private var began: TimeInterval = 0
     private var start = CGPoint.zero
     private var armed = false
 
-    init(onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil) {
+    init(onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil, onSwipeRight: (() -> Void)? = nil) {
         self.onDrag = onDrag
         self.onTouch = onTouch
+        self.onSwipeRight = onSwipeRight
         super.init(target: nil, action: nil)
         cancelsTouchesInView = false
         delaysTouchesBegan = false
@@ -889,7 +899,11 @@ final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         onTouch?()
-        if let t = touches.first { start = t.location(in: nil); armed = true }
+        if let t = touches.first {
+            start = t.location(in: nil); armed = true
+            began = t.timestamp
+            swipeArmed = (event.allTouches?.count ?? 1) == 1     // a pinch is never a swipe
+        }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -901,8 +915,16 @@ final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
         }
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { armed = false; state = .failed }
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { armed = false; state = .failed }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if swipeArmed, let t = touches.first {
+            let p = t.location(in: nil)
+            let dx = p.x - start.x, dy = p.y - start.y
+            // left to right, clearly sideways, and quick: a slow drag does nothing
+            if dx > 100 && dx > 2 * abs(dy) && t.timestamp - began < 0.8 { onSwipeRight?() }
+        }
+        armed = false; swipeArmed = false; state = .failed
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { armed = false; swipeArmed = false; state = .failed }
 
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
@@ -910,7 +932,7 @@ final class GvTouchWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
 enum GvTouchWatch {
     private static var installed = false
 
-    static func install(_ onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil) {
+    static func install(_ onDrag: @escaping () -> Void, onTouch: (() -> Void)? = nil, onSwipeRight: (() -> Void)? = nil) {
         guard !installed else { return }
         DispatchQueue.main.async {
             let win = UIApplication.shared.connectedScenes
@@ -918,7 +940,7 @@ enum GvTouchWatch {
                 .flatMap { $0.windows }
                 .first { $0.isKeyWindow }
             guard let w = win else { return }
-            w.addGestureRecognizer(GvTouchWatcher(onDrag: onDrag, onTouch: onTouch))
+            w.addGestureRecognizer(GvTouchWatcher(onDrag: onDrag, onTouch: onTouch, onSwipeRight: onSwipeRight))
             installed = true
         }
     }
@@ -1171,7 +1193,8 @@ struct ContentView: View {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
             if vm.wmode { vm.playTv(true); vm.replayMap(after: 1.4) }      // app opened in WebRTC mode: TV, then the map
-            GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() })
+            GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() },
+                                 onSwipeRight: { [weak vm] in vm?.swipeBack() })
         }
         // only the system share sheet is a sheet; the other pop ups are drawn by GvPopups
         .sheet(item: Binding<ActiveSheet?>(
