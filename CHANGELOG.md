@@ -11,6 +11,7 @@
 - Fullscreen video: swipe from left to right to go back to the main menu.
 - RTMP Scanner: the Port button is always shown (no more tapping "No server"), greyed out like Rescan while the scanner is off.
 - About: new description text.
+- Fix: with the floating map on, a double tap on the live video did nothing (the map's web view covered the whole screen). It is now only as big as the map box.
 Not compiled or tested on hardware.
 
 ## 0.1.90

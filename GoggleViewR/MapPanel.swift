@@ -7,12 +7,11 @@ import WebKit
 final class MapWebView: WKWebView {
     var passAll = false
     var box: CGRect?
-    var tight = false        // floating box over the fullscreen video: it has no slider under it
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if passAll { return super.hitTest(point, with: event) }
         guard let r = box else { return nil }
-        let hit = tight ? r : CGRect(x: r.minX - 8, y: r.minY - 8, width: r.width + 16, height: r.height + 8 + 60)
+        let hit = CGRect(x: r.minX - 8, y: r.minY - 8, width: r.width + 16, height: r.height + 8 + 60)
         return hit.contains(point) ? super.hitTest(point, with: event) : nil
     }
 }
@@ -155,8 +154,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
 
 struct MapPanel: UIViewRepresentable {
     let vm: ViewModel
-    let passAll: Bool        // the whole page takes touches (split / fullscreen map)
-    let floating: Bool
+    let passAll: Bool        // the whole page takes touches (split / floating / fullscreen map)
 
     func makeUIView(context: Context) -> MapWebView {
         let cfg = WKWebViewConfiguration()
@@ -179,7 +177,6 @@ struct MapPanel: UIViewRepresentable {
 
     func updateUIView(_ v: MapWebView, context: Context) {
         v.passAll = passAll
-        v.tight = floating
     }
 }
 

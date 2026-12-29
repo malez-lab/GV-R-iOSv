@@ -1318,7 +1318,7 @@ var inv=0;
 function refresh(){if(inv)return;inv=requestAnimationFrame(function(){inv=0;map.invalidateSize();});}
 function clampAll(){
   if(fs||split){S.x=0;S.y=0;S.w=W();S.h=H();return;}
-  if(floatFs){S.w=Math.min(S.w,W());S.h=Math.min(S.h,H());S.x=Math.max(0,Math.min(S.x,W()-S.w));S.y=Math.max(0,Math.min(S.y,H()-S.h));return;}
+  if(floatFs){S.x=0;S.y=0;S.w=W();S.h=H();return;}
   S.w=Math.max(MINW,Math.min(S.w,W()));S.h=Math.max(MINH,Math.min(S.h,H()-SL));
   S.x=Math.max(0,Math.min(S.x,W()-S.w));S.y=Math.max(0,Math.min(S.y,H()-S.h-SL));
 }
@@ -1377,10 +1377,9 @@ function floatLock(on){
 map.on('zoomend resize',floatCenter);
 // Fullscreen live video: the map as a floating box (long press to move, corner to resize) with its own remembered place
 function floatPlace(){
-  if(!floatFs||W()<MINW||H()<MINH)return;
-  var lg=Math.max(W(),H()),sh=Math.min(W(),H());
-  S.w=Math.max(MINW,Math.round(lg*417/1920));S.h=Math.max(MINH,Math.round(sh*379/1200));pinTR=false;pinMR=false;S.x=0;S.y=0;
-  layout();
+  // the app gives the page the size of the box, so the box fills the page
+  if(!floatFs||!W()||!H())return;
+  S.x=0;S.y=0;S.w=W();S.h=H();pinTR=false;pinMR=false;layout();
 }
 // double tap: open the full map (the app leaves the fullscreen video)
 function floatOpenFs(){window.gvFloat(false);try{if(window.GVMap.split()){window.gvSplit(true);}}catch(e){}toggleFs();try{window.GVMap.floatOpen();}catch(e){}}
@@ -1408,7 +1407,7 @@ window.gvSplit=function(on){
 window.gvOpenFs=function(){if(!fs){toggleFs();}};
 window.gvBack=function(){if(fs){toggleFs();}};
 // iOS: the web view got a new size / became visible -> lay out again and let Leaflet re-measure
-window.gvRelayout=function(){try{layout();map.invalidateSize(true);}catch(e){}};
+window.gvRelayout=function(){try{layout();floatPlace();map.invalidateSize(true);}catch(e){}};
 ta.addEventListener('input',function(){S.t=Math.max(0,Math.min(75,parseInt(ta.value,10)||0));applyT();});
 ta.addEventListener('change',function(){save();});
 var slT=0,slHold=false;

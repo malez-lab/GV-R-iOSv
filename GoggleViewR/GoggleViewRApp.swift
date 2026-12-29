@@ -1066,7 +1066,10 @@ struct ContentView: View {
             let fullSlot = min(stageH, h * 0.3)
             let slotH: CGFloat = (stacked && mapShown) ? fullSlot : 0
             let lowerTop = headH + stageShown
-            let mapRect: CGRect = (vm.mapFs || floating)
+            // floating map: the web view is exactly the box (top left), the video around it keeps its taps
+            let floatW: CGFloat = max(150, (max(w, h) * 417 / 1920).rounded())
+            let floatH: CGFloat = max(130, (min(w, h) * 379 / 1200).rounded())
+            let mapRect: CGRect = floating ? CGRect(x: 0, y: 0, width: floatW, height: floatH) : vm.mapFs
                 ? CGRect(x: 0, y: 0, width: w, height: h)
                 : (stacked
                     ? CGRect(x: 0, y: lowerTop + vm.slotTop - vm.lowerScrollY - (mapHere ? 0 : fullSlot), width: w, height: max(fullSlot, 1))   // hidden = above its slot, under the feed
@@ -1109,7 +1112,7 @@ struct ContentView: View {
                 }
                 .frame(width: w, height: h)
 
-                MapPanel(vm: vm, passAll: vm.mapFs || (vm.mapSplit && !vfs), floating: floating)
+                MapPanel(vm: vm, passAll: floating || vm.mapFs || (vm.mapSplit && !vfs))
                     .frame(width: mapRect.width, height: mapRect.height)
                     .position(x: mapRect.midX, y: mapRect.midY)
                     .clipShape(RectShape(rect: mapClip))
