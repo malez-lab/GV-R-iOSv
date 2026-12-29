@@ -1,6 +1,14 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.19**. The entries below keep their own numbering (the newest is 0.1.90).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.20**. The entries below keep their own numbering (the newest is 0.1.90).
+
+## 0.1.91
+(app version 0.1.20) - matched to Android 0.1.20
+- Fullscreen video: new Map Overlay button between "4:3 to 16:9" and the lock. It shows a floating map in the top left corner: always centred on the aircraft, 45% transparent, not movable or resizable, no arrow / path / transparency buttons, no map credit on this box.
+- Double tap on the floating map: the fullscreen video ends and the full map opens. Closing it returns to the normal screen.
+- Fullscreen video, 16:9 zoom: the picture may use the whole screen width.
+- Bitrate: new icon, label on the icon's bottom line; the grey texts sit a bit lower.
+Not compiled or tested on hardware.
 
 ## 0.1.90
 (app version 0.1.19) - map behaviour matched to Android 0.1.19

@@ -193,6 +193,7 @@ final class ViewModel: ObservableObject {
     // fullscreen video buttons (APK GvrFsBtn / GvrFsIcon / a.a.mode)
     @Published var fsCrop = 0               // APK a.a.mode: 0 = whole picture, 1 = 4:3 filled to 16:9, 2 = 16:9 forced + 4/3 zoom
     @Published var fsLock = false           // APK GvrFsBtn.lock: orientation locked to the current landscape side
+    @Published var fsFloat = false          // floating map over the fullscreen video (APK GvMap.floatOn)
     @Published var fsBar = false            // the two-button bar is shown (hides 3 s after the last button press)
     var videoSize = CGSize.zero             // APK a.a.a / b: size of the live picture
     private var barWork: DispatchWorkItem?
@@ -374,7 +375,7 @@ final class ViewModel: ObservableObject {
         if on {
             fsBar = true; armFsBar()
         } else {                                  // APK GvrFsBtn.show(false): bar hidden, crop and lock reset
-            barWork?.cancel(); fsBar = false; fsCrop = 0; fsLock = false; cropTaps = 0
+            barWork?.cancel(); setFloat(false); fsBar = false; fsCrop = 0; fsLock = false; cropTaps = 0
         }
         GvOrientation.update(fullscreen: on, lock: fsLock)   // like the APK: fullscreen video = landscape only
     }
@@ -411,6 +412,18 @@ final class ViewModel: ObservableObject {
                                   message: "Live feed already in 16:9 ratio, turn off the Camera View Recording\nSettings > Camera > Advanced Camera Settings",
                                   actionTitle: "FORCE IT", action: { [weak self] in self?.fsCrop = 2 })
         }
+    }
+
+    /// APK `GvMap.toggleFloat`: the floating map button.
+    func tapFloat() {
+        armFsBar()
+        setFloat(!fsFloat)
+    }
+
+    func setFloat(_ on: Bool) {
+        guard fsFloat != on else { return }
+        fsFloat = on
+        mapWeb?.evaluateJavaScript("window.gvFloat&&window.gvFloat(\(on))")
     }
 
     /// APK `GvrFsBtn` lock icon.
@@ -970,6 +983,19 @@ struct FsBar: View {
                     .background(Capsule().fill(vm.fsCrop != 0 ? Self.active : Self.idle))
             }
             .buttonStyle(.plain)
+            Button { vm.tapFloat() } label: {
+                Group {
+                    if let img = Bundle.main.path(forResource: "gv_map", ofType: "png", inDirectory: "Web")
+                        .flatMap({ UIImage(contentsOfFile: $0) }) {
+                        Image(uiImage: img).renderingMode(.template).resizable().scaledToFit().padding(8)
+                    } else { Image(systemName: "mappin.and.ellipse") }
+                }
+                .foregroundColor(.white)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(vm.fsFloat ? Self.active : Self.idle))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Map Overlay")
             Button { vm.tapLock() } label: {
                 Group {
                     if let img = icon(vm.fsLock) { Image(uiImage: img).resizable().scaledToFit().padding(8) }
@@ -1000,22 +1026,25 @@ struct ContentView: View {
             let cropOn = vfs && vm.fsCrop != 0
             let fsBw = min(w, h * 16 / 9)
             let fsBox = CGSize(width: fsBw, height: fsBw * 9 / 16)
+            // APK 0.1.20: the zoomed picture may use the whole screen width, not only the 16:9 box
+            let cropW: CGFloat = min(fsBox.width * (vm.fsCrop == 2 ? 4.0 / 3.0 : 1.0), w)
             // Android GvMap: hidden unless the "Map Overlay" switch is on; when on it is a box on the
             // right 35% of the video stage (portrait: only while a video feed exists). WebRTC mode only: the RTMP
             // scanner never shows the box (the fullscreen map from OPEN works in both modes).
-            let mapShown = vm.mapFs || (vm.mapSplit && vm.wmode && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
+            let floating = vfs && vm.fsFloat && !vm.mapFs      // floating map over the fullscreen video
+            let mapShown = vm.mapFs || floating || (vm.mapSplit && vm.wmode && !vm.full && !vfs && (land || vm.hasVideo))   // not in fullscreen video
             // Landscape + map box on: the video is split with the map - it lives in the left 65 % and is
             // centred there; nothing of it is covered.
             let mapHere = vm.mapFs || (mapShown && vm.mapIn && (!land || vm.landscape))   // no one-frame flash on turning      // false = still outside, about to slide in
-            let videoW: CGFloat = (land && mapHere && !vm.mapFs) ? w * 0.65 : w
+            let videoW: CGFloat = (land && mapHere && !vm.mapFs && !vfs) ? w * 0.65 : w
             // Portrait + Map Overlay: like the APK (`GvrStack`) the map is NOT split with the video. It is a full-width box
             // right under the video, min(video height, 30 % of the screen) high, inside the lower panel (which keeps a
             // spacer of that height free) and it scrolls with that panel.
-            let stacked = !land && !vm.mapFs
+            let stacked = !land && !vm.mapFs && !floating
             let fullSlot = min(stageH, h * 0.3)
             let slotH: CGFloat = (stacked && mapShown) ? fullSlot : 0
             let lowerTop = headH + stageShown
-            let mapRect: CGRect = vm.mapFs
+            let mapRect: CGRect = (vm.mapFs || floating)
                 ? CGRect(x: 0, y: 0, width: w, height: h)
                 : (stacked
                     ? CGRect(x: 0, y: lowerTop + vm.slotTop - vm.lowerScrollY - (mapHere ? 0 : fullSlot), width: w, height: max(fullSlot, 1))   // hidden = above its slot, under the feed
@@ -1038,6 +1067,8 @@ struct ContentView: View {
                         VideoView(pipeline: vm.pipeline, fill: cropOn)
                             .frame(width: cropOn ? fsBox.width : videoW, height: cropOn ? fsBox.height : stageShown)
                             .scaleEffect(cropOn && vm.fsCrop == 2 ? 4.0 / 3.0 : 1)
+                            .frame(width: cropOn ? cropW : videoW,
+                                   height: cropOn ? fsBox.height : stageShown)
                             .clipped()
                         WebPanel(vm: vm, mode: "radar")
                             .opacity(vm.hasVideo ? 0 : 1)
@@ -1056,7 +1087,7 @@ struct ContentView: View {
                 }
                 .frame(width: w, height: h)
 
-                MapPanel(vm: vm)
+                MapPanel(vm: vm, passAll: vm.mapFs || (vm.mapSplit && !vfs), floating: floating)
                     .frame(width: mapRect.width, height: mapRect.height)
                     .position(x: mapRect.midX, y: mapRect.midY)
                     .clipShape(RectShape(rect: mapClip))

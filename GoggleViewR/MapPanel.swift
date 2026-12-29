@@ -7,11 +7,12 @@ import WebKit
 final class MapWebView: WKWebView {
     var passAll = false
     var box: CGRect?
+    var tight = false        // floating box over the fullscreen video: it has no slider under it
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if passAll { return super.hitTest(point, with: event) }
         guard let r = box else { return nil }
-        let hit = CGRect(x: r.minX - 8, y: r.minY - 8, width: r.width + 16, height: r.height + 8 + 60)
+        let hit = tight ? r : CGRect(x: r.minX - 8, y: r.minY - 8, width: r.width + 16, height: r.height + 8 + 60)
         return hit.contains(point) ? super.hitTest(point, with: event) : nil
     }
 }
@@ -48,6 +49,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             loadMap:function(){ return S.saved; },
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
+            floatOpen:function(){ post('floatOpen'); },
             unpin:function(){ post('unpin'); }, replay:function(){ post('replay'); },
             flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); }, addForSave:function(){ post('addForSave'); },
             takeLog:function(){ var s=S.pending; S.pending=''; return s; },
@@ -87,7 +89,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, nil); return
         }
         // The flight map shares this handler but must never touch the live map, the saved map or the clip.
-        if flightMode, ["saveMap", "unsave", "unpin", "replay", "boxRect", "fs", "flights"].contains(n) {
+        if flightMode, ["saveMap", "unsave", "unpin", "replay", "boxRect", "fs", "flights", "floatOpen"].contains(n) {
             replyHandler(nil, nil); return
         }
         switch n {
@@ -137,6 +139,8 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
                 self.vm?.mapFs = on
                 if !on { self.vm?.setVideoFs(false) }     // "<" = back to the main menu, not to a fullscreen video
             }
+        case "floatOpen":                               // double tap on the floating map: the full map opens, video fullscreen ends
+            DispatchQueue.main.async { self.vm?.setVideoFs(false) }
         case "boxRect":
             if let r = a as? [NSNumber], r.count == 4 {
                 let rect = CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue)
@@ -151,6 +155,8 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
 
 struct MapPanel: UIViewRepresentable {
     let vm: ViewModel
+    let passAll: Bool        // the whole page takes touches (split / fullscreen map)
+    let floating: Bool
 
     func makeUIView(context: Context) -> MapWebView {
         let cfg = WKWebViewConfiguration()
@@ -172,7 +178,8 @@ struct MapPanel: UIViewRepresentable {
     }
 
     func updateUIView(_ v: MapWebView, context: Context) {
-        v.passAll = vm.mapSplit || vm.mapFs
+        v.passAll = passAll
+        v.tight = floating
     }
 }
 

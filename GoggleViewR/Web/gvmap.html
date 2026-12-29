@@ -678,7 +678,8 @@ html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden
 #bPhone{display:none;top:126px}
 #dtap{position:absolute;z-index:999;left:0;right:0;top:50%;margin-top:-4px;text-align:center;font-size:14px;font-weight:bold;letter-spacing:1px;padding:5px 4px;background:rgba(255,255,255,.75);color:#000;pointer-events:none;animation:dtapblink 1s ease-in-out infinite}
 @keyframes dtapblink{0%,100%{color:#000}50%{color:#8a8a8a}}
-body.fs #dtap{display:none!important}
+body.fs #dtap,body.float #dtap{display:none!important}
+body.float #bCenter,body.float #bTrack,body.float #bTr,body.float #sl,body.float #grip,body.float .leaflet-control-attribution{display:none!important}
 #bRep{display:none;left:6px;right:auto;top:6px}
 #bFl{left:6px;right:auto;top:52px}
 body:not(.fs) #bFl{display:none!important}
@@ -789,8 +790,9 @@ var dtapEl=document.getElementById('dtap');
 function dtapDone(){lsSet('gv_dtap_done','1');if(dtapEl)dtapEl.style.display='none';}
 if(lsGet('gv_dtap_done')==='1'&&dtapEl)dtapEl.style.display='none';
 if(lsGet(AKEY)===null&&lsGet(KEY)!==null){lsSet(AKEY,'1');}
-function saveUser(){var o=(split&&splitSaved)?splitSaved:((fs&&saved)?saved:S);lsSet(UKEY,JSON.stringify({x:o.x,y:o.y,w:o.w,h:o.h}));}
-function save(){var o=(split&&splitSaved)?splitSaved:((fs&&saved)?saved:S);try{localStorage.setItem(KEY,JSON.stringify({x:o.x,y:o.y,w:o.w,h:o.h,track:S.track,t:S.t}));}catch(e){}}
+var floatFs=false,floatBack=null;
+function saveUser(){if(floatFs)return;var o=(split&&splitSaved)?splitSaved:((fs&&saved)?saved:S);lsSet(UKEY,JSON.stringify({x:o.x,y:o.y,w:o.w,h:o.h}));}
+function save(){var o=floatFs?floatBack:(split&&splitSaved)?splitSaved:((fs&&saved)?saved:S);try{localStorage.setItem(KEY,JSON.stringify({x:o.x,y:o.y,w:o.w,h:o.h,track:S.track,t:S.t}));}catch(e){}}
 
 var map=L.map('map',{zoomControl:true,attributionControl:false,maxZoom:19,zoomSnap:1,inertia:false,worldCopyJump:false}).setView([-2.5,118],((document.getElementById('box')||{}).clientWidth||0)>=600?4:3);
 L.control.attribution({position:'bottomleft',prefix:false}).addTo(map);
@@ -1311,11 +1313,12 @@ function setAc(){var el=document.getElementById('ac');if(el){el.innerHTML=acHtml
 
 function applyPos(){box.style.left=S.x+'px';box.style.top=S.y+'px';sl.style.left=S.x+'px';sl.style.top=(fs?S.y+S.h-SL:S.y+S.h)+'px';}
 function applySize(){box.style.width=S.w+'px';box.style.height=S.h+'px';sl.style.width=S.w+'px';sl.style.top=(fs?S.y+S.h-SL:S.y+S.h)+'px';}
-function applyT(){box.style.opacity=sl.style.opacity=String((fs||split)?1:1-S.t/100);ta.value=S.t;tv.textContent=S.t+'%';}
+function applyT(){box.style.opacity=sl.style.opacity=String((fs||split)?1:(floatFs?0.55:1-S.t/100));ta.value=S.t;tv.textContent=S.t+'%';}
 var inv=0;
 function refresh(){if(inv)return;inv=requestAnimationFrame(function(){inv=0;map.invalidateSize();});}
 function clampAll(){
   if(fs||split){S.x=0;S.y=0;S.w=W();S.h=H();return;}
+  if(floatFs){S.w=Math.min(S.w,W());S.h=Math.min(S.h,H());S.x=Math.max(0,Math.min(S.x,W()-S.w));S.y=Math.max(0,Math.min(S.y,H()-S.h));return;}
   S.w=Math.max(MINW,Math.min(S.w,W()));S.h=Math.max(MINH,Math.min(S.h,H()-SL));
   S.x=Math.max(0,Math.min(S.x,W()-S.w));S.y=Math.max(0,Math.min(S.y,H()-S.h-SL));
 }
@@ -1364,8 +1367,39 @@ function gvActivate(){
 }
 window.gvActivate=gvActivate;
 window.gvSnapTR=gvActivate;
+// Floating box: the aircraft stays in the middle (no panning; zoom keeps it centred)
+function floatCenter(){if(floatFs&&have){follow=true;map.setView(marker.getLatLng(),map.getZoom(),{animate:false});}}
+function floatLock(on){
+  map.options.touchZoom=on?'center':true;
+  if(on){map.dragging.disable();line.addTo(map);}
+  else{map.dragging.enable();if(!S.track){map.removeLayer(line);}}
+}
+map.on('zoomend resize',floatCenter);
+// Fullscreen live video: the map as a floating box (long press to move, corner to resize) with its own remembered place
+function floatPlace(){
+  if(!floatFs||W()<MINW||H()<MINH)return;
+  var lg=Math.max(W(),H()),sh=Math.min(W(),H());
+  S.w=Math.max(MINW,Math.round(lg*417/1920));S.h=Math.max(MINH,Math.round(sh*379/1200));pinTR=false;pinMR=false;S.x=0;S.y=0;
+  layout();
+}
+// double tap: open the full map (the app leaves the fullscreen video)
+function floatOpenFs(){window.gvFloat(false);try{if(window.GVMap.split()){window.gvSplit(true);}}catch(e){}toggleFs();try{window.GVMap.floatOpen();}catch(e){}}
+window.gvFloat=function(on){
+  on=!!on;if(on===floatFs)return;
+  if(on){
+    exitFs();if(split){window.gvSplit(false);}
+    floatBack={x:S.x,y:S.y,w:S.w,h:S.h,pinTR:pinTR,pinMR:pinMR};floatFs=true;document.body.classList.add('float');slOn=false;floatLock(true);
+    // show where the aircraft is right away
+    follow=true;followPhone=false;btns();
+    [0,120,400,900].forEach(function(d){setTimeout(function(){if(!floatFs)return;floatPlace();map.invalidateSize();if(have&&follow){map.setView(marker.getLatLng(),Math.max(map.getZoom(),15),{animate:false});}},d);});
+  }else{
+    floatFs=false;document.body.classList.remove('float');floatLock(false);
+    if(floatBack){S.x=floatBack.x;S.y=floatBack.y;S.w=floatBack.w;S.h=floatBack.h;pinTR=floatBack.pinTR;pinMR=floatBack.pinMR;}floatBack=null;layout();
+  }
+};
+window.addEventListener('resize',floatPlace);
 window.gvSplit=function(on){
-  on=!!on; if(on===split)return;
+  on=!!on; if(floatFs&&on)return; if(on===split)return;
   if(on){splitSaved={x:S.x,y:S.y,w:S.w,h:S.h};splitPin=pinTR;splitPinMR=pinMR;split=true;pinTR=false;pinMR=false;document.body.classList.add('split');}
   else{split=false;document.body.classList.remove('split');if(splitSaved){S.x=splitSaved.x;S.y=splitSaved.y;S.w=splitSaved.w;S.h=splitSaved.h;}splitSaved=null;pinTR=splitPin;pinMR=splitPinMR;if(pinTR){S.x=W()-S.w;S.y=0;}else if(pinMR){mrXY();}}
   layout();
@@ -1415,7 +1449,7 @@ try{if(window.GVMap&&window.GVMap.split()){window.gvSplit(true);}}catch(e){}
 var lp=null,drag=null;
 function startDrag(){
   if(!lp)return;
-  if(fs||split){lp.t=null;return;}
+  if(fs||split||floatFs){lp.t=null;return;}
   pinTR=false;pinMR=false;drag={id:lp.id,sx:lp.x,sy:lp.y,bx:S.x,by:S.y};lp.t=null;
   box.classList.add('moving');map.dragging.disable();
   try{box.setPointerCapture(drag.id);}catch(e){}
@@ -1426,7 +1460,7 @@ function endDrag(){
   if(lp&&lp.t){
     clearTimeout(lp.t);
     var now=Date.now();
-    if(lastTap&&now-lastTap.t<350&&Math.hypot(lp.x-lastTap.x,lp.y-lastTap.y)<40){lastTap=null;if(fs){map.setZoomAround(L.point(lp.x,lp.y),Math.min(map.getZoom()+1,map.getMaxZoom()));}else{gvNav('zoom',function(){if(!fs){toggleFs();}});}}
+    if(lastTap&&now-lastTap.t<350&&Math.hypot(lp.x-lastTap.x,lp.y-lastTap.y)<40){lastTap=null;if(fs){map.setZoomAround(L.point(lp.x,lp.y),Math.min(map.getZoom()+1,map.getMaxZoom()));}else if(floatFs){gvNav('zoom',function(){if(floatFs){floatOpenFs();}});}else{gvNav('zoom',function(){if(!fs){toggleFs();}});}}
     else{lastTap={t:now,x:lp.x,y:lp.y};}
   }
   lp=null;
