@@ -49,6 +49,7 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             saveMap:function(s){ S.saved=s; post('saveMap',s); },
             unsave:function(){ S.saved=""; post('unsave'); },
             floatOpen:function(){ post('floatOpen'); },
+            openMaps:function(lat,lon){ post('openMaps',[lat,lon]); },
             unpin:function(){ post('unpin'); }, replay:function(){ post('replay'); },
             flights:function(){ post('flights'); }, openFlights:function(){ post('flights'); }, flightBack:function(){ post('flightBack'); }, addForSave:function(){ post('addForSave'); },
             takeLog:function(){ var s=S.pending; S.pending=''; return s; },
@@ -140,6 +141,14 @@ final class MapHandler: NSObject, WKScriptMessageHandlerWithReply {
             }
         case "floatOpen":                               // double tap on the floating map: the full map opens, video fullscreen ends
             DispatchQueue.main.async { self.vm?.setVideoFs(false) }
+        case "openMaps":                                // button under the zoom buttons: last aircraft position in Apple Maps
+            if let c = a as? [NSNumber], c.count == 2,
+               let url = URL(string: "https://maps.apple.com/?ll=\(c[0].doubleValue),\(c[1].doubleValue)&q=Drone") {
+                DispatchQueue.main.async { [weak self] in
+                    guard self?.vm?.mapFs == true else { return }
+                    UIApplication.shared.open(url)
+                }
+            }
         case "boxRect":
             if let r = a as? [NSNumber], r.count == 4 {
                 let rect = CGRect(x: r[0].doubleValue, y: r[1].doubleValue, width: r[2].doubleValue, height: r[3].doubleValue)

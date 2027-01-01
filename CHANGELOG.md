@@ -1,6 +1,14 @@
 # Changelog
 
-> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.20**. The entries below keep their own numbering (the newest is 0.1.90).
+> The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.21**. The entries below keep their own numbering (the newest is 0.1.90).
+
+## 0.1.92
+(app version 0.1.21)
+- Fullscreen map: new button under the zoom buttons that opens the last aircraft position in Apple Maps.
+- Fullscreen video, floating map: the zoom buttons hide 3 s after the last touch.
+- Flight Data: press highlight on "<" and SYNC.
+- About: "for streaming DJI Goggles through RTMP or WebRTC".
+Not compiled or tested on hardware.
 
 ## 0.1.91
 (app version 0.1.20) - matched to Android 0.1.20

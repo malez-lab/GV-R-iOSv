@@ -91,6 +91,7 @@ struct GogglesFlightListView: View {
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(gvStroke, lineWidth: 1))
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(HeaderPressStyle())
                 .accessibilityLabel("Back")
                 Spacer()
                 Button { store.sync(transport: transport) } label: {
@@ -102,6 +103,7 @@ struct GogglesFlightListView: View {
                         .overlay(RoundedRectangle(cornerRadius: 4).stroke(gvOrange, lineWidth: 1))
                         .contentShape(Rectangle())
                 }
+                .buttonStyle(HeaderPressStyle())
                 .opacity(busy ? 0.4 : 1)
                 .disabled(busy)
             }
@@ -195,4 +197,16 @@ private struct FlightRowView: View {
 
     /// Rounded, and 0 for the nonsense a damaged header can hold (Int() would crash on NaN).
     private func whole(_ v: Double) -> Int { v.isFinite && abs(v) < 1e9 ? Int(v.rounded()) : 0 }
+}
+
+/// Press highlight for the header buttons ("<" and SYNC), same blue as the map buttons.
+private struct HeaderPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(red: 0x33 / 255.0, green: 0xB5 / 255.0, blue: 0xE5 / 255.0))
+                    .opacity(configuration.isPressed ? 0.4 : 0)
+            )
+    }
 }
