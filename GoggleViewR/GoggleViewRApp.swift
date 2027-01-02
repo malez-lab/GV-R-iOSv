@@ -151,9 +151,17 @@ final class ViewModel: ObservableObject {
 
     /// The screen starts to turn. UIKit animates every view from its old frame and opacity to the new ones, so the map
     /// was seen crossing the screen for a moment. It is taken off at once (UIKit `isHidden`, which is not animated).
-    func rotationBegan() {
+    func rotationBegan(toPortrait: Bool) {
         rotating = true
         mapInWork?.cancel()
+        // landscape -> portrait: keep a picture of the map box, it slides out to the right after the turn
+        mapGhost?.removeFromSuperview(); mapGhost = nil
+        if toPortrait, landscape, mapSplit, wmode, mapIn, !mapFs, !videoFs, !full,
+           let web = mapWeb, !web.isHidden, let win = web.window, let shot = web.snapshotView(afterScreenUpdates: false) {
+            shot.frame = web.convert(web.bounds, to: win)
+            shot.isUserInteractionEnabled = false
+            mapGhost = shot
+        }
         guard !mapFs else { return }               // the fullscreen map simply turns with the screen
         mapWeb?.isHidden = true
         var still = Transaction(); still.disablesAnimations = true
@@ -164,8 +172,22 @@ final class ViewModel: ObservableObject {
     func rotationEnded() {
         rotating = false
         mapWeb?.isHidden = false
-        slideMapIn(after: 0.05)
+        let leaving = mapGhost != nil
+        slideMapOut()
+        slideMapIn(after: leaving ? 0.5 : 0.05)
         nudgeMap()
+    }
+
+    private var mapGhost: UIView?
+
+    private func slideMapOut() {
+        guard let shot = mapGhost, let win = mapWeb?.window else { mapGhost = nil; return }
+        mapGhost = nil
+        shot.frame.origin.x = win.bounds.width - shot.frame.width      // right edge of the portrait screen
+        win.addSubview(shot)
+        UIView.animate(withDuration: 0.45, delay: 0.05, options: .curveEaseInOut,
+                       animations: { shot.frame.origin.x = win.bounds.width },
+                       completion: { _ in shot.removeFromSuperview() })
     }
 
     private func slideMapIn(after delay: Double) {
@@ -949,15 +971,15 @@ enum GvTouchWatch {
 /// Reports the start and the end of a screen rotation. SwiftUI only shows the new size, which is too late to hide
 /// something before UIKit's rotation animation.
 struct RotationWatch: UIViewControllerRepresentable {
-    let onBegin: () -> Void
+    let onBegin: (Bool) -> Void          // true = turning to portrait
     let onEnd: () -> Void
 
     final class Controller: UIViewController {
-        var onBegin: (() -> Void)?
+        var onBegin: ((Bool) -> Void)?
         var onEnd: (() -> Void)?
         override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
             super.viewWillTransition(to: size, with: coordinator)
-            onBegin?()
+            onBegin?(size.height > size.width)
             let end = onEnd
             coordinator.animate(alongsideTransition: nil) { _ in end?() }
         }
@@ -1186,7 +1208,7 @@ struct ContentView: View {
             .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
             .onChange(of: vm.full) { if $0 { vm.hideArrowNow() } }
         }
-        .background(RotationWatch(onBegin: { [weak vm] in vm?.rotationBegan() },
+        .background(RotationWatch(onBegin: { [weak vm] portrait in vm?.rotationBegan(toPortrait: portrait) },
                                   onEnd: { [weak vm] in vm?.rotationEnded() }))
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs || flights.page != .closed)

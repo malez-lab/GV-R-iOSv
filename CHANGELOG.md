@@ -8,6 +8,8 @@
 - Fullscreen video, floating map: the zoom buttons hide 3 s after the last touch.
 - Flight Data: press highlight on "<" and SYNC.
 - About: "for streaming DJI Goggles through RTMP or WebRTC".
+- Map Overlay off: the small floating map no longer flashes while the box slides out.
+- Landscape to portrait: the map box slides out to the right.
 - Fullscreen map: the replay clock shows during the 5 s first play of a path.
 Not compiled or tested on hardware.
 

@@ -1392,7 +1392,7 @@ function floatOpenFs(){window.gvFloat(false);try{if(window.GVMap.split()){window
 window.gvFloat=function(on){
   on=!!on;if(on===floatFs)return;
   if(on){
-    exitFs();if(split){window.gvSplit(false);}
+    exitFs();if(split){clearTimeout(splitOffT);splitOffT=0;splitNow(false);}
     floatBack={x:S.x,y:S.y,w:S.w,h:S.h,pinTR:pinTR,pinMR:pinMR};floatFs=true;document.body.classList.add('float');slOn=false;floatLock(true);wake();
     // show where the aircraft is right away
     follow=true;followPhone=false;btns();
@@ -1403,13 +1403,20 @@ window.gvFloat=function(on){
   }
 };
 window.addEventListener('resize',floatPlace);
+// Switching the map off: the app slides the box out first, so the page keeps its full-box layout until it is gone
+// (otherwise the small floating map shows for a moment while it leaves).
+var splitOffT=0;
 window.gvSplit=function(on){
+  if(on){clearTimeout(splitOffT);splitOffT=0;splitNow(true);return;}
+  if(split&&!splitOffT){splitOffT=setTimeout(function(){splitOffT=0;splitNow(false);},700);}
+};
+function splitNow(on){
   on=!!on; if(floatFs&&on)return; if(on===split)return;
   if(on){splitSaved={x:S.x,y:S.y,w:S.w,h:S.h};splitPin=pinTR;splitPinMR=pinMR;split=true;pinTR=false;pinMR=false;document.body.classList.add('split');}
   else{split=false;document.body.classList.remove('split');if(splitSaved){S.x=splitSaved.x;S.y=splitSaved.y;S.w=splitSaved.w;S.h=splitSaved.h;}splitSaved=null;pinTR=splitPin;pinMR=splitPinMR;if(pinTR){S.x=W()-S.w;S.y=0;}else if(pinMR){mrXY();}}
   layout();
   [60,250,700].forEach(function(d){setTimeout(function(){layout();},d);});
-};
+}
 window.gvOpenFs=function(){if(!fs){toggleFs();}};
 window.gvBack=function(){if(fs){toggleFs();}};
 // iOS: the web view got a new size / became visible -> lay out again and let Leaflet re-measure
