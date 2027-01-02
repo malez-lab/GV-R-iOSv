@@ -2,6 +2,12 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.21**. The entries below keep their own numbering (the newest is 0.1.90).
 
+## 0.1.93
+(app version stays 0.1.21)
+- Landscape to portrait with a video feed: the map box no longer slides out to the right. Only the portrait map slides in.
+- Landscape to portrait without a video feed: the slide out is smoother (short fade in, then a longer 0.7 s glide).
+Not compiled or tested on hardware.
+
 ## 0.1.92
 (app version 0.1.21)
 - Fullscreen map: new button under the zoom buttons that opens the last aircraft position in Apple Maps.

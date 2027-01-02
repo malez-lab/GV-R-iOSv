@@ -154,9 +154,10 @@ final class ViewModel: ObservableObject {
     func rotationBegan(toPortrait: Bool) {
         rotating = true
         mapInWork?.cancel()
-        // landscape -> portrait: keep a picture of the map box, it slides out to the right after the turn
+        // landscape -> portrait without a video feed: keep a picture of the map box, it slides out to the right after
+        // the turn. With a feed there is no slide out: the portrait map slides in, and only one map may move.
         mapGhost?.removeFromSuperview(); mapGhost = nil
-        if toPortrait, landscape, mapSplit, wmode, mapIn, !mapFs, !videoFs, !full,
+        if toPortrait, !hasVideo, landscape, mapSplit, wmode, mapIn, !mapFs, !videoFs, !full,
            let web = mapWeb, !web.isHidden, let win = web.window, let shot = web.snapshotView(afterScreenUpdates: false) {
             shot.frame = web.convert(web.bounds, to: win)
             shot.isUserInteractionEnabled = false
@@ -174,11 +175,12 @@ final class ViewModel: ObservableObject {
         mapWeb?.isHidden = false
         let leaving = mapGhost != nil
         slideMapOut()
-        slideMapIn(after: leaving ? 0.5 : 0.05)
+        slideMapIn(after: leaving ? 0.9 : 0.05)
         nudgeMap()
     }
 
     private var mapGhost: UIView?
+    private weak var leavingMap: UIView?  // the picture that is sliding out right now
     var stageFrame = CGRect.zero          // video feed area in window coordinates
 
     private func slideMapOut() {
@@ -190,9 +192,16 @@ final class ViewModel: ObservableObject {
             let width = min(area.width, shot.frame.width * area.height / shot.frame.height)
             shot.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
         }
+        // the feed came back during the turn: the portrait map is about to slide in, so no second map
+        guard !hasVideo else { return }
+        shot.alpha = 0
         win.addSubview(shot)
-        UIView.animate(withDuration: 0.45, delay: 0.05, options: .curveEaseInOut,
-                       animations: { shot.frame.origin.x = win.bounds.width },
+        leavingMap = shot
+        // fades in instead of popping up, then glides out. The move is a transform, so the picture is not re-laid out.
+        UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut, animations: { shot.alpha = 1 })
+        let distance = win.bounds.width - shot.frame.minX
+        UIView.animate(withDuration: 0.7, delay: 0.15, options: .curveEaseInOut,
+                       animations: { shot.transform = CGAffineTransform(translationX: distance, y: 0) },
                        completion: { _ in shot.removeFromSuperview() })
     }
 
@@ -227,7 +236,9 @@ final class ViewModel: ObservableObject {
     private var barWork: DispatchWorkItem?
     private var cropTaps = 0
     private var cropTapT = Date.distantPast
-    @Published var hasVideo = false
+    @Published var hasVideo = false {
+        didSet { if hasVideo { leavingMap?.removeFromSuperview() } }   // feed arrives mid slide: drop the leaving map
+    }
     @Published var mapSplit = UserDefaults.standard.bool(forKey: "map_split") {
         didSet { ClipRecorder.shared.active = mapSplit || mapFs }     // 28 s clip is recorded while the map is on
     }
