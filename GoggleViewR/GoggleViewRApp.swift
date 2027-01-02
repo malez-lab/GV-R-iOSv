@@ -179,11 +179,17 @@ final class ViewModel: ObservableObject {
     }
 
     private var mapGhost: UIView?
+    var stageFrame = CGRect.zero          // video feed area in window coordinates
 
     private func slideMapOut() {
         guard let shot = mapGhost, let win = mapWeb?.window else { mapGhost = nil; return }
         mapGhost = nil
-        shot.frame.origin.x = win.bounds.width - shot.frame.width      // right edge of the portrait screen
+        // same top and height as the portrait video feed area, against its right edge
+        let area = stageFrame
+        if area.height > 0, shot.frame.height > 0 {
+            let width = min(area.width, shot.frame.width * area.height / shot.frame.height)
+            shot.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
+        }
         win.addSubview(shot)
         UIView.animate(withDuration: 0.45, delay: 0.05, options: .curveEaseInOut,
                        animations: { shot.frame.origin.x = win.bounds.width },
@@ -1126,6 +1132,11 @@ struct ContentView: View {
                     }
                     .frame(width: videoW, height: stageShown).clipped()
                     .frame(width: w, height: stageShown, alignment: .leading)
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { vm.stageFrame = g.frame(in: .global) }
+                            .onChange(of: g.frame(in: .global)) { vm.stageFrame = $0 }
+                    })
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { vm.toggleVideoFs() }
 
