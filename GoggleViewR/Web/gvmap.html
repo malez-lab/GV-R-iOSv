@@ -1222,11 +1222,12 @@ function setTimes(o){if(o&&o.p&&o.t&&o.t.length===o.p.length){pts.forEach(functi
   function stop(){if(anim){cancelAnimationFrame(anim);anim=0;}if(wait){clearTimeout(wait);wait=0;}}
   function play(){
     wait=0;read();if(!fs||path.length<2)return;
-    var t0=null;u=0;draw();
+    var t0=null;u=0;draw();lab.style.display='block';   // clock shows during the 5 s first play
     anim=requestAnimationFrame(function step(now){
       if(t0===null){t0=now;}
       u=Math.min(1,(now-t0)/PLAY);draw();
       anim=u<1?requestAnimationFrame(step):0;
+      if(!anim&&!hold){lab.style.display='none';}
     });
   }
   function seek(e){var r=rail.getBoundingClientRect();if(!r.width)return;u=Math.max(0,Math.min(1,(e.clientX-r.left-10)/(r.width-20)));draw();}

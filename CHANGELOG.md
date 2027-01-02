@@ -8,6 +8,7 @@
 - Fullscreen video, floating map: the zoom buttons hide 3 s after the last touch.
 - Flight Data: press highlight on "<" and SYNC.
 - About: "for streaming DJI Goggles through RTMP or WebRTC".
+- Fullscreen map: the replay clock shows during the 5 s first play of a path.
 Not compiled or tested on hardware.
 
 ## 0.1.91
