@@ -151,17 +151,22 @@ final class ViewModel: ObservableObject {
 
     /// The screen starts to turn. UIKit animates every view from its old frame and opacity to the new ones, so the map
     /// was seen crossing the screen for a moment. It is taken off at once (UIKit `isHidden`, which is not animated).
-    func rotationBegan(toPortrait: Bool) {
+    func rotationBegan(toPortrait: Bool, coordinator: UIViewControllerTransitionCoordinator) {
         rotating = true
         mapInWork?.cancel()
-        // landscape -> portrait without a video feed: keep a picture of the map box, it slides out to the right after
-        // the turn. With a feed there is no slide out: the portrait map slides in, and only one map may move.
+        // landscape -> portrait without a video feed: a picture of the map box stays on screen, turns with the phone
+        // into the feed area, then slides out to the right. With a feed there is no slide out: the portrait map slides in, and only one map may move.
         mapGhost?.removeFromSuperview(); mapGhost = nil
+        leavingMap?.removeFromSuperview()
         if toPortrait, !hasVideo, landscape, mapSplit, wmode, mapIn, !mapFs, !videoFs, !full,
            let web = mapWeb, !web.isHidden, let win = web.window, let shot = web.snapshotView(afterScreenUpdates: false) {
             shot.frame = web.convert(web.bounds, to: win)
             shot.isUserInteractionEnabled = false
             mapGhost = shot
+            leavingMap = shot
+            win.addSubview(shot)                   // on top of the real map before that one is hidden: no gap
+            let target = portraitMapFrame(shot.frame.size, in: win)
+            coordinator.animate(alongsideTransition: { _ in shot.frame = target }, completion: nil)
         }
         guard !mapFs else { return }               // the fullscreen map simply turns with the screen
         mapWeb?.isHidden = true
@@ -175,32 +180,41 @@ final class ViewModel: ObservableObject {
         mapWeb?.isHidden = false
         let leaving = mapGhost != nil
         slideMapOut()
-        slideMapIn(after: leaving ? 0.9 : 0.05)
+        slideMapIn(after: leaving ? 0.85 : 0.05)
         nudgeMap()
     }
 
     private var mapGhost: UIView?
-    private weak var leavingMap: UIView?  // the picture that is sliding out right now
-    var stageFrame = CGRect.zero          // video feed area in window coordinates
+    private weak var leavingMap: UIView?  // the picture of the map that is leaving (turning or sliding out)
+    private var portraitStage = CGRect.zero   // last video feed area seen in portrait
+    var stageFrame = CGRect.zero {            // video feed area in window coordinates
+        didSet {
+            guard let win = mapWeb?.window, win.bounds.height > win.bounds.width,
+                  stageFrame.width == win.bounds.width, stageFrame.height > 0, !videoFs, !full else { return }
+            portraitStage = stageFrame
+        }
+    }
+
+    /// Where the leaving map ends the turn: same top and height as the portrait video feed area, against its right edge.
+    private func portraitMapFrame(_ box: CGSize, in win: UIWindow) -> CGRect {
+        let w = min(win.bounds.width, win.bounds.height), h = max(win.bounds.width, win.bounds.height)
+        var area = portraitStage
+        if area.width != w {                   // not seen in portrait yet (app opened in landscape): work it out
+            let i = win.safeAreaInsets
+            let top = max(i.top, i.left, i.right, 20)      // the notch side becomes the top
+            area = CGRect(x: 0, y: top + 64, width: w, height: min(w * 9 / 16, (h - top) / 2))
+        }
+        guard box.height > 0 else { return area }
+        let width = min(area.width, box.width * area.height / box.height)
+        return CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
+    }
 
     private func slideMapOut() {
-        guard let shot = mapGhost, let win = mapWeb?.window else { mapGhost = nil; return }
+        guard let shot = mapGhost, let win = shot.window else { mapGhost?.removeFromSuperview(); mapGhost = nil; return }
         mapGhost = nil
-        // same top and height as the portrait video feed area, against its right edge
-        let area = stageFrame
-        if area.height > 0, shot.frame.height > 0 {
-            let width = min(area.width, shot.frame.width * area.height / shot.frame.height)
-            shot.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
-        }
-        // the feed came back during the turn: the portrait map is about to slide in, so no second map
-        guard !hasVideo else { return }
-        shot.alpha = 0
-        win.addSubview(shot)
-        leavingMap = shot
-        // fades in instead of popping up, then glides out. The move is a transform, so the picture is not re-laid out.
-        UIView.animate(withDuration: 0.2, delay: 0, options: .curveEaseOut, animations: { shot.alpha = 1 })
+        // the move is a transform, so the picture is not laid out again while it glides
         let distance = win.bounds.width - shot.frame.minX
-        UIView.animate(withDuration: 0.7, delay: 0.15, options: .curveEaseInOut,
+        UIView.animate(withDuration: 0.7, delay: 0.1, options: .curveEaseInOut,
                        animations: { shot.transform = CGAffineTransform(translationX: distance, y: 0) },
                        completion: { _ in shot.removeFromSuperview() })
     }
@@ -988,15 +1002,15 @@ enum GvTouchWatch {
 /// Reports the start and the end of a screen rotation. SwiftUI only shows the new size, which is too late to hide
 /// something before UIKit's rotation animation.
 struct RotationWatch: UIViewControllerRepresentable {
-    let onBegin: (Bool) -> Void          // true = turning to portrait
+    let onBegin: (Bool, UIViewControllerTransitionCoordinator) -> Void          // true = turning to portrait
     let onEnd: () -> Void
 
     final class Controller: UIViewController {
-        var onBegin: ((Bool) -> Void)?
+        var onBegin: ((Bool, UIViewControllerTransitionCoordinator) -> Void)?
         var onEnd: (() -> Void)?
         override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
             super.viewWillTransition(to: size, with: coordinator)
-            onBegin?(size.height > size.width)
+            onBegin?(size.height > size.width, coordinator)
             let end = onEnd
             coordinator.animate(alongsideTransition: nil) { _ in end?() }
         }
@@ -1230,7 +1244,7 @@ struct ContentView: View {
             .onChange(of: vm.headHidden) { _ in vm.relayoutSoon() }
             .onChange(of: vm.full) { if $0 { vm.hideArrowNow() } }
         }
-        .background(RotationWatch(onBegin: { [weak vm] portrait in vm?.rotationBegan(toPortrait: portrait) },
+        .background(RotationWatch(onBegin: { [weak vm] portrait, coordinator in vm?.rotationBegan(toPortrait: portrait, coordinator: coordinator) },
                                   onEnd: { [weak vm] in vm?.rotationEnded() }))
         .ignoresSafeArea(edges: vm.videoFs ? .all : [])
         .statusBarHidden(vm.videoFs || flights.page != .closed)

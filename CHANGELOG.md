@@ -2,6 +2,11 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.21**. The entries below keep their own numbering (the newest is 0.1.90).
 
+## 0.1.94
+(app version stays 0.1.21)
+- Landscape to portrait without a video feed: no more fade. The map stays visible while the phone turns, then slides out to the right.
+Not compiled or tested on hardware.
+
 ## 0.1.93
 (app version stays 0.1.21)
 - Landscape to portrait with a video feed: the map box no longer slides out to the right. Only the portrait map slides in.
