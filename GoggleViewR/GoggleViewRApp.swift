@@ -144,7 +144,8 @@ final class ViewModel: ObservableObject {
     // UI state (mirrors GvrHome: head / stage / lower, `hid`, `full`)
     @Published var full = false
     @Published var headHidden = false
-    @Published var mapIn = true            // false for a moment so the map can slide in again
+    @Published var mapIn = false           // false = map still outside (app start, rotation), it then slides in
+    private var launchHold = Date.distantPast   // app start in WebRTC mode: the map waits for the TV power-on
 
     private(set) var rotating = false      // between the start and the end of a screen rotation
     private var mapInWork: DispatchWorkItem?
@@ -223,9 +224,19 @@ final class ViewModel: ObservableObject {
         mapInWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             withAnimation(.easeInOut(duration: 0.45)) { self?.mapIn = true }
+            self?.nudgeMap()
         }
         mapInWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        // whoever asks during the app start (rotation, orientation change), the TV power-on finishes first
+        let wait = max(delay, launchHold.timeIntervalSinceNow)
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+
+    /// App start: the video area is 100 % first, then the map slides in (after the TV in WebRTC mode). Does not
+    /// depend on the orientation being known yet.
+    func launchMap() {
+        if wmode { playTv(true); launchHold = Date().addingTimeInterval(1.4) }
+        slideMapIn(after: 0.05)
     }
 
     /// Map Overlay already on: replay its slide-in (switch to WebRTC, app start).
@@ -1253,7 +1264,7 @@ struct ContentView: View {
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             vm.start()
-            if vm.wmode { vm.playTv(true); vm.replayMap(after: 1.4) }      // app opened in WebRTC mode: TV, then the map
+            vm.launchMap()                                   // TV power-on (WebRTC mode), then the map slides in
             GvTouchWatch.install({ [weak vm] in vm?.showArrow() }, onTouch: { [weak vm] in vm?.pokeFsBar() },
                                  onSwipeRight: { [weak vm] in vm?.swipeBack() })
         }

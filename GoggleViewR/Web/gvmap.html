@@ -1400,6 +1400,8 @@ window.gvFloat=function(on){
   }else{
     floatFs=false;document.body.classList.remove('float');floatLock(false);
     if(floatBack){S.x=floatBack.x;S.y=floatBack.y;S.w=floatBack.w;S.h=floatBack.h;pinTR=floatBack.pinTR;pinMR=floatBack.pinMR;}floatBack=null;layout();
+    // Map Overlay is on: fill the app's box again at once, not at the next periodic gvSplit (the map showed small until then)
+    try{if(window.GVMap.split()){window.gvSplit(true);}}catch(e){}
   }
 };
 window.addEventListener('resize',floatPlace);

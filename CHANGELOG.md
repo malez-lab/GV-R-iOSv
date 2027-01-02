@@ -2,6 +2,12 @@
 
 > The app version (`MARKETING_VERSION` in `project.yml`) is **0.1.21**. The entries below keep their own numbering (the newest is 0.1.90).
 
+## 0.1.95
+(app version stays 0.1.21)
+- App opened in landscape: the video area starts at 100 %, then the map slides in (after the TV power-on in WebRTC mode).
+- Leaving fullscreen video with the floating map on: the map no longer shows small for a moment.
+Not compiled or tested on hardware.
+
 ## 0.1.94
 (app version stays 0.1.21)
 - Landscape to portrait without a video feed: no more fade. The map stays visible while the phone turns, then slides out to the right.
